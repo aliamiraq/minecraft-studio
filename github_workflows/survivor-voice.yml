@@ -1,0 +1,37 @@
+name: Survivor voices (re-voice without re-render)
+on:
+  push:
+    branches: [survivor]
+    paths: ['survivor/voice.py', 'survivor/voice_script.json', 'survivor/VOICE_SRC']
+permissions:
+  contents: write
+concurrency:
+  group: survivor-voice
+  cancel-in-progress: true
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu chatterbox-tts piper-tts numpy
+          mkdir -p vox && cd vox
+          B=https://huggingface.co/rhasspy/piper-voices/resolve/main/en
+          for v in en_US/joe/medium/en_US-joe-medium en_US/ryan/low/en_US-ryan-low en_GB/alan/medium/en_GB-alan-medium en_US/amy/medium/en_US-amy-medium; do
+            n=$(basename $v); curl -sfL -o $n.onnx $B/$v.onnx; curl -sfL -o $n.onnx.json $B/$v.onnx.json; done
+      - name: Voices and mix
+        env:
+          VOICE_ENGINE: chatterbox
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SRC=$(head -1 survivor/VOICE_SRC)
+          gh release download "$SRC" -p the_last_survivor_full.mp4 -O src.mp4
+          python3 survivor/audio.py bed.wav
+          python3 survivor/voice.py bed.wav mix.wav vox
+          ffmpeg -y -loglevel error -i src.mp4 -i mix.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart the_last_survivor_voiced.mp4
+          mkdir -p lines && cp vox/tmp/[0-9]*.wav lines/ 2>/dev/null || true
+          ls -la the_last_survivor_voiced.mp4
+          gh release create "survivor-voiced-${{ github.run_id }}" the_last_survivor_voiced.mp4 mix.wav --target ${GITHUB_REF_NAME} --title "THE LAST SURVIVOR voiced (run ${{ github.run_id }})" --notes "Chatterbox voices over $SRC" --prerelease

@@ -1,0 +1,128 @@
+name: THE LAST SURVIVOR (Blender render farm)
+on:
+  push:
+    branches: [survivor]
+    paths: ['survivor/**', '.github/workflows/survivor.yml', '!survivor/voice*', '!survivor/VOICE_SRC', '!survivor/PUBLISH']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preview (one still per shot) | draft (low-res full film) | full (720p film)'
+        default: 'preview'
+      shards:
+        description: 'parallel machines'
+        default: '6'
+permissions:
+  contents: write
+concurrency:
+  group: survivor-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      mode: ${{ steps.m.outputs.mode }}
+      shards: ${{ steps.m.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: |
+          MODE="${{ github.event.inputs.mode }}"; SH="${{ github.event.inputs.shards }}"
+          if [ -z "$MODE" ]; then MODE=$(cat survivor/MODE 2>/dev/null || echo preview); fi
+          if [ -z "$SH" ]; then SH=$(cat survivor/SHARDS 2>/dev/null || echo 6); fi
+          echo "mode=$MODE" >> $GITHUB_OUTPUT
+          echo "shards=$SH" >> $GITHUB_OUTPUT
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 ffmpeg > /dev/null
+      - name: Render shard
+        run: |
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio -P survivor/film.py -- \
+            --mode ${{ needs.plan.outputs.mode }} --shard ${{ matrix.shard }} --shards ${{ needs.plan.outputs.shards }} --out out 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 400
+          ls out | head; ls out | wc -l
+      - name: Encode segment
+        if: needs.plan.outputs.mode != 'preview'
+        run: |
+          FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
+          mkdir -p seg
+          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p seg/seg_$(printf %03d ${{ matrix.shard }}).mp4
+          rm -rf out && mkdir out && mv seg/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: out/
+          retention-days: 5
+  combine:
+    needs: [plan, render]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          pip install -q numpy
+          mkdir -p renders
+          MODE=${{ needs.plan.outputs.mode }}
+          ls parts | head -80
+          if [ "$MODE" = "preview" ]; then
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=320:180,tile=8x8:padding=4:color=black" -frames:v 1 renders/survivor_preview_sheet.jpg
+            mkdir -p renders/preview && cp parts/f_*.png renders/preview/
+          else
+            ls parts/seg_*.mp4 | sort | sed "s/^/file '/; s/$/'/" > list.txt
+            ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -c copy raw.mp4
+            W=$(ffprobe -v error -select_streams v -show_entries stream=width -of csv=p=0 raw.mp4)
+            H=$(ffprobe -v error -select_streams v -show_entries stream=height -of csv=p=0 raw.mp4)
+            python3 survivor/audio.py audio.wav
+            python3 survivor/subs.py subs.ass $W $H
+            ffmpeg -y -loglevel error -i raw.mp4 -i audio.wav \
+              -vf "noise=alls=7:allf=t,vignette=PI/5,subtitles=subs.ass" \
+              -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart \
+              renders/the_last_survivor_${MODE}.mp4
+            ffprobe -v error -show_entries format=duration,size -of compact renders/the_last_survivor_${MODE}.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survivor-output
+          path: renders/
+      - name: Publish video to a release
+        if: needs.plan.outputs.mode != 'preview'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "survivor-${{ needs.plan.outputs.mode }}-${{ github.run_id }}" renders/*.mp4 --target ${GITHUB_REF_NAME} --title "THE LAST SURVIVOR ${{ needs.plan.outputs.mode }} (run ${{ github.run_id }})" --notes "Rendered with Blender by survivor/film.py" --prerelease
+          rm -f renders/*.mp4
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin ${GITHUB_REF_NAME} || true
+          git add renders
+          git commit -m "Render ${{ needs.plan.outputs.mode }} [skip ci]" || exit 0
+          git push

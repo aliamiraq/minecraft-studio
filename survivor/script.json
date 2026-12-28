@@ -1,0 +1,163 @@
+{
+  "meta": {
+    "project_title": "THE LAST SURVIVOR",
+    "version": "2.0-ultra-detail",
+    "total_duration_sec": 135,
+    "aspect_ratio": "16:9",
+    "target_fps": 60,
+    "language_subtitles": ["en", "fa"],
+    "continuity_lock": true
+  },
+  "visual_bible": {
+    "render_engine_look": "Unreal/Cycles-grade blocky voxel cinema, PBR roughness maps, ACES Filmic tone mapping, crisp pixel-art normal maps",
+    "lighting_pipeline": "Volumetric moonlight shafts, physically-based point lights, emissive block rim-lighting, zero flat ambient fill",
+    "color_grading": {
+      "base_shadow": "#05070c",
+      "cool_moon_rim": "#3b5998",
+      "horror_red": "#ff1e1e",
+      "portal_violet": "#9333ea",
+      "film_grain": 0.04,
+      "chromatic_aberration": 0.008
+    },
+    "atmosphere_fx": {
+      "fog_type": "exponential_squared",
+      "floating_spores": true,
+      "debris_physics": "rigid_body_voxel_scatter",
+      "lens_dirt_bloom": "subtle_high_contrast"
+    }
+  },
+  "character_rigs": {
+    "steve": {
+      "scale_factor": 1.0,
+      "palette": { "skin": "#d29c72", "shirt": "#0891b2", "pants": "#1e3a8a", "hair": "#3f2818" },
+      "animation_rules": "Head-first gaze tracking, subtle breathing idle, arm-swing phase-locked to stride, micro-flinch on sudden audio cues"
+    },
+    "giant_zombie": {
+      "scale_factor": 2.5,
+      "palette": { "skin": "#3f6212", "shirt": "#0f766e", "eyes_emissive": "#ff0000" },
+      "animation_rules": "Heavy ground-shaking footsteps, asymmetrical shoulder lurch, outstretched clawing arms, red eye bloom flare"
+    },
+    "evil_steve": {
+      "scale_factor": 1.05,
+      "palette": { "skin": "#7f1d1d", "shirt": "#090d16", "eyes_emissive": "#ff1e1e" },
+      "animation_rules": "Near-zero idle sway for uncanny stillness, sharp snap-rotation head tilt, crimson rim-light aura"
+    }
+  },
+  "timeline": [
+    {
+      "scene": 1,
+      "slug": "THE_STRANGE_NIGHT",
+      "window": "00:00-00:20",
+      "environment": {
+        "biome": "dense_midnight_spruce_forest",
+        "ground": "wet_moss_and_podzol_blocks",
+        "fog_density": 0.048,
+        "key_light": "dim_blue_moon_shafts_through_canopy",
+        "accent_light": "pulsing_crimson_point_light_between_trunks"
+      },
+      "blocking_and_action": "Steve advances along a narrow dirt path, pausing twice to scan the treeline. Distant red light flickers and intensifies behind layered voxel silhouettes.",
+      "camera_rig": {
+        "shot": "low_tracking_dolly_behind_shoulder",
+        "focal_length_mm": 32,
+        "movement": "slow_forward_glide_with_subtle_pan_right",
+        "shake_intensity": 0.05
+      },
+      "audio_and_subtitles": [
+        { "t": "00:01-00:07", "speaker": "Steve", "line": "Okay... Why is it so quiet tonight?", "sfx": "wind_leaves_low" },
+        { "t": "00:08-00:14", "speaker": "Steve", "line": "Hello? Is someone there?", "sfx": "distant_whisper_reverb" },
+        { "t": "00:15-00:20", "speaker": "Narrator", "line": "A mysterious red light pulses between the trees.", "sfx": "sub_drone_swell" }
+      ]
+    },
+    {
+      "scene": 2,
+      "slug": "THE_ABANDONED_VILLAGE",
+      "window": "00:20-00:45",
+      "environment": {
+        "biome": "ruined_minecraft_village_interior",
+        "props": ["cracked_oak_planks", "extinguished_lanterns", "open_enchanted_book"],
+        "fog_density": 0.032,
+        "key_light": "cold_window_spill_plus_book_amber_bounce"
+      },
+      "blocking_and_action": "Steve enters a half-collapsed cabin, kneels beside a glowing tome on the floorboards, and reads. At 00:39 the heavy oak door slams shut, throwing a brief dust curtain.",
+      "camera_rig": {
+        "shot": "over_shoulder_macro_to_whip_pan",
+        "focal_length_mm": 28,
+        "movement": "push_in_on_book_then_fast_180_pan_to_door",
+        "shake_intensity": 0.35
+      },
+      "audio_and_subtitles": [
+        { "t": "00:21-00:28", "speaker": "Steve", "line": "What happened here? Where is everybody?", "sfx": "creaking_ floorboards" },
+        { "t": "00:29-00:38", "speaker": "Book", "line": "If you are reading this... RUN. He's coming.", "sfx": "page_rustle_tension" },
+        { "t": "00:39-00:45", "speaker": "SFX", "line": "BOOOOM! The door slams shut!", "sfx": "heavy_door_slam_sub_impact" }
+      ]
+    },
+    {
+      "scene": 3,
+      "slug": "THE_MONSTER",
+      "window": "00:45-01:15",
+      "environment": {
+        "biome": "shattered_cabin_to_village_street",
+        "hazard": "giant_zombie_breach",
+        "fog_density": 0.055,
+        "key_light": "strobing_red_eye_flare_and_moon_rim"
+      },
+      "blocking_and_action": "The 2.5x Giant Zombie shatters the timber wall into flying voxel chunks. Steve bolts down the alley while the monster charges inches behind him with screen-shaking impacts.",
+      "camera_rig": {
+        "shot": "handheld_breach_to_reverse_chase_track",
+        "focal_length_mm": 24,
+        "movement": "rapid_retreat_ahead_of_steve_with_fov_pulse",
+        "shake_intensity": 0.72
+      },
+      "audio_and_subtitles": [
+        { "t": "00:46-00:53", "speaker": "Steve", "line": "WHAT?! That's not a normal zombie!", "sfx": "timber_shatter_debris" },
+        { "t": "00:54-01:15", "speaker": "Steve", "line": "I need to get out of here!", "sfx": "rapid_footsteps_growl_loop" }
+      ]
+    },
+    {
+      "scene": 4,
+      "slug": "THE_SECRET_PORTAL",
+      "window": "01:15-01:45",
+      "environment": {
+        "biome": "deep_obsidian_cavern",
+        "landmarks": ["towering_obsidian_frame", "swirling_amethyst_portal_core"],
+        "fog_density": 0.04,
+        "key_light": "violet_portal_volumetric_pillar"
+      },
+      "blocking_and_action": "Steve drops into the subterranean chamber, approaches the humming portal, and spins around at an echoing voice as purple particles spiral upward.",
+      "camera_rig": {
+        "shot": "crane_reveal_to_slow_orbit",
+        "focal_length_mm": 35,
+        "movement": "tilt_up_from_steve_to_portal_then_30deg_arc",
+        "shake_intensity": 0.18
+      },
+      "audio_and_subtitles": [
+        { "t": "01:16-01:26", "speaker": "Steve", "line": "Wait... What is this place?", "sfx": "cave_drip_echo" },
+        { "t": "01:27-01:36", "speaker": "Unknown", "line": "You shouldn't have come here...", "sfx": "reversed_choir_hum" },
+        { "t": "01:37-01:45", "speaker": "Steve", "line": "WHO SAID THAT?!", "sfx": "portal_ignition_surge" }
+      ]
+    },
+    {
+      "scene": 5,
+      "slug": "THE_BIG_TWIST",
+      "window": "01:45-02:15",
+      "environment": {
+        "biome": "void_dimension_floating_obsidian_islands",
+        "fog_density": 0.06,
+        "key_light": "harsh_crimson_underlight_and_void_vignette"
+      },
+      "blocking_and_action": "Steve exits the portal onto a suspended obsidian platform facing Evil Steve. A dolly-zoom locks onto Evil Steve's crimson eyes before a bass drop cuts to black.",
+      "camera_rig": {
+        "shot": "symmetrical_standoff_to_vertigo_dolly_zoom",
+        "focal_length_mm": 50,
+        "movement": "accelerating_push_into_eyes_hard_cut_blackout",
+        "shake_intensity": 0.45
+      },
+      "audio_and_subtitles": [
+        { "t": "01:46-01:54", "speaker": "Steve", "line": "Who... are you?", "sfx": "void_wind_static" },
+        { "t": "01:55-02:04", "speaker": "Evil Steve", "line": "I'm the real Steve.", "sfx": "low_metallic_riser" },
+        { "t": "02:05-02:12", "speaker": "Evil Steve", "line": "And you've been living in my world.", "sfx": "sub_bass_explosion" },
+        { "t": "02:12-02:15", "speaker": "Title Card", "line": "TO BE CONTINUED... PART 2 COMING SOON!", "sfx": "tail_fade" }
+      ]
+    }
+  ]
+}

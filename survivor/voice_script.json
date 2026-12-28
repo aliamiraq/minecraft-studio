@@ -1,0 +1,83 @@
+{
+  "project": {
+    "title": "THE LAST SURVIVOR",
+    "duration_sec": 135,
+    "aspect_ratio": "16:9",
+    "style": "3D Minecraft horror animation, volumetric fog, emissive lighting, cinematic camera"
+  },
+  "audio_policy": {
+    "mode": "multi_character_dialogue_with_lip_sync",
+    "single_narrator_only": false,
+    "disable_narrator_override": true,
+    "character_voices": {
+      "steve": "young anxious male voice, slightly breathless during chase",
+      "evil_steve": "deep distorted menacing male voice, low bass echo",
+      "unknown": "hollow echoing voice from inside the portal",
+      "book": "whispered urgent voice"
+    }
+  },
+  "characters": {
+    "steve": { "scale": 1.0, "skin": "#d29c72", "shirt": "#0891b2", "eyes": "#111827" },
+    "giant_zombie": { "scale": 2.5, "skin": "#3f6212", "shirt": "#0f766e", "eyes_emissive": "#ff0000" },
+    "evil_steve": { "scale": 1.05, "skin": "#7f1d1d", "shirt": "#090d16", "eyes_emissive": "#ff1e1e" }
+  },
+  "scenes": [
+    {
+      "id": 1,
+      "window": "00:00-00:20",
+      "setting": "Dark Minecraft pine forest at night, red light glowing between trees",
+      "camera": "Slow tracking shot behind Steve, pan to red light",
+      "speaking_characters": [
+        { "t": "00:01-00:07", "speaker": "steve", "lip_sync": true, "line": "Okay... Why is it so quiet tonight?" },
+        { "t": "00:08-00:14", "speaker": "steve", "lip_sync": true, "line": "Hello? Is someone there?" }
+      ]
+    },
+    {
+      "id": 2,
+      "window": "00:20-00:45",
+      "setting": "Ruined wooden village house, glowing book on floor, door slams shut",
+      "camera": "Over-the-shoulder close-up on book, whip-pan to slamming door",
+      "speaking_characters": [
+        { "t": "00:21-00:28", "speaker": "steve", "lip_sync": true, "line": "What happened here? Where is everybody?" },
+        { "t": "00:29-00:38", "speaker": "book", "lip_sync": false, "line": "If you are reading this... RUN. He's coming." }
+      ],
+      "sfx": "BOOOOM door slam at 00:39"
+    },
+    {
+      "id": 3,
+      "window": "00:45-01:15",
+      "setting": "Giant zombie smashes wooden wall and chases Steve through village",
+      "camera": "Shaky breach shot then fast backward chase tracking",
+      "speaking_characters": [
+        { "t": "00:46-00:53", "speaker": "steve", "lip_sync": true, "line": "WHAT?! That's not a normal zombie!" },
+        { "t": "00:54-01:15", "speaker": "steve", "lip_sync": true, "line": "I need to get out of here!" }
+      ],
+      "sfx": "wood smash and heavy footsteps"
+    },
+    {
+      "id": 4,
+      "window": "01:15-01:45",
+      "setting": "Underground cave with glowing purple obsidian portal",
+      "camera": "Low-angle reveal then slow orbit around Steve",
+      "speaking_characters": [
+        { "t": "01:16-01:26", "speaker": "steve", "lip_sync": true, "line": "Wait... What is this place?" },
+        { "t": "01:27-01:36", "speaker": "unknown", "lip_sync": false, "line": "You shouldn't have come here..." },
+        { "t": "01:37-01:45", "speaker": "steve", "lip_sync": true, "line": "WHO SAID THAT?!" }
+      ],
+      "sfx": "portal activation hum"
+    },
+    {
+      "id": 5,
+      "window": "01:45-02:15",
+      "setting": "Dark void world, Steve faces Evil Steve, zoom into red eyes, blackout",
+      "camera": "Symmetrical standoff then fast dolly zoom into Evil Steve eyes",
+      "speaking_characters": [
+        { "t": "01:46-01:54", "speaker": "steve", "lip_sync": true, "line": "Who... are you?" },
+        { "t": "01:55-02:04", "speaker": "evil_steve", "lip_sync": true, "line": "I'm the real Steve." },
+        { "t": "02:05-02:12", "speaker": "evil_steve", "lip_sync": true, "line": "And you've been living in my world." }
+      ],
+      "sfx": "deep bass explosion at 02:12",
+      "ending_text": "TO BE CONTINUED... PART 2 COMING SOON!"
+    }
+  ]
+}

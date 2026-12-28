@@ -1,0 +1,25 @@
+name: Survivor publish (artifact -> release)
+on:
+  push:
+    branches: [survivor]
+    paths: ['survivor/PUBLISH']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "RID=$(head -1 survivor/PUBLISH)" >> $GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        with:
+          name: survivor-output
+          run-id: ${{ env.RID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la out
+          gh release create "survivor-run-${RID}" out/*.mp4 --target survivor --title "THE LAST SURVIVOR (run ${RID})" --notes "Rendered with Blender by survivor/film.py" --prerelease
