@@ -513,6 +513,8 @@ def main():
     stomp_fx(C)
     build_cameras(C, scene)
     setup_world(scene)
+    scene.render.engine = 'CYCLES'
+    scene.view_layers[0].use_pass_mist = True
     setup_compositor(scene)
     setup_render(scene, opts)
     os.makedirs(opts.out, exist_ok=True)
