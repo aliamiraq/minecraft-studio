@@ -6,7 +6,7 @@ from mathutils import Vector, Quaternion
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _LIB = open(os.path.join(_HERE, '..', 'survivor', 'film.py')).read()
-_LIB = _LIB.split('# ------------------------------------------------------------------ SETS')[0]
+_LIB = _LIB.rsplit('\nmain()', 1)[0]   # every helper, without running the old film
 exec(compile(_LIB, 'survivor_lib', 'exec'), globals())
 
 # ------------------------------------------------------------------ timing
