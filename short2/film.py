@@ -9,6 +9,20 @@ _LIB = open(os.path.join(_HERE, '..', 'survivor', 'film.py')).read()
 _LIB = _LIB.rsplit('\nmain()', 1)[0]   # every helper, without running the old film
 exec(compile(_LIB, 'survivor_lib', 'exec'), globals())
 
+# write_keys that also works when the curve already has keys (merges instead of bulk-setting)
+_write_keys_bulk = write_keys
+def write_keys(idblock, path, index, frames, values, interp='LINEAR'):
+    ad = idblock.animation_data
+    fc = None
+    if ad and ad.action:
+        fc = ad.action.fcurves.find(path, index=max(0, index))
+    if fc is None or len(fc.keyframe_points) == 0:
+        return _write_keys_bulk(idblock, path, index, frames, values, interp)
+    for f, v in zip(frames, values):
+        k = fc.keyframe_points.insert(float(f), float(v), options={'FAST'})
+        k.interpolation = interp
+    fc.update()
+
 # ------------------------------------------------------------------ timing
 FPS = 30
 BPM = 130.0
