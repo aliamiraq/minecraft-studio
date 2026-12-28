@@ -1,0 +1,39 @@
+name: WRONG CAT (post only)
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'render run whose part-* artifacts to combine'
+        required: true
+      mode:
+        default: 'draft'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build video
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          pip install -q numpy
+          mkdir -p renders/short2
+          bash short2/post.sh parts renders/short2/wrong_cat_${{ github.event.inputs.mode }}.mp4
+          ls -la renders/short2
+      - name: Commit video
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin ${GITHUB_REF_NAME} || true
+          git add renders/short2/*.mp4
+          git commit -m "WRONG CAT ${{ github.event.inputs.mode }} video [skip ci]" || exit 0
+          git push

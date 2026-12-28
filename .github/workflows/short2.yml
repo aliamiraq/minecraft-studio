@@ -97,8 +97,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "wrongcat-${{ github.event.inputs.mode }}-${{ github.run_id }}" renders/short2/*.mp4 --target ${GITHUB_REF_NAME} --title "WRONG CAT ${{ github.event.inputs.mode }} (run ${{ github.run_id }})" --notes "Rendered by short2/film.py" --prerelease
-          rm -f renders/short2/*.mp4
+          timeout 900 gh release create "wrongcat-${{ github.event.inputs.mode }}-${{ github.run_id }}" renders/short2/*.mp4 --target ${GITHUB_REF_NAME} --title "WRONG CAT ${{ github.event.inputs.mode }} (run ${{ github.run_id }})" --notes "Rendered by short2/film.py" --prerelease || true
+          find renders/short2 -name '*.mp4' -size +95M -delete
       - name: Commit preview
         run: |
           git config user.name "github-actions[bot]"
