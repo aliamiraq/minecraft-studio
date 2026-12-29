@@ -368,7 +368,7 @@ def stomp_fx(C):
 # (t0, t1, cam path, target path, lens0, lens1, shake, roll_deg)
 CX, CY = CAGE
 SHOTS = [
-    (0.0, 1.0, [('a', 0.98, 1.0, 0.62), ('a', 1.06, 0.98, 0.64)], [('a', 2.6, 0.75, 1.0)], 22, 25, 0.02, 7),   # HOOK: POV from inside the cage, lock slams + red flash
+    (0.0, 1.0, [('a', 1.42, 0.98, 0.48), ('a', 1.48, 0.95, 0.5)], [('a', 2.6, 0.85, 1.5)], 22, 25, 0.02, 7),   # HOOK: POV from inside the cage, lock slams + red flash
     (1.0, 3.0, [('a', 1.4, -2.6, 1.15), ('a', 1.5, -2.35, 1.15)], [('a', 1.95, 0.9, 0.85)], 26, 26, 0.012, 0),
     (3.0, 4.2, [('c', 'rd', 0.25, 2.1, 1.25), ('c', 'rd', 0.2, 1.85, 1.28)], [('h', 'rd', 0, 0.26, -0.12)], 40, 44, 0.008, 6),
     (4.2, 5.8, [('c', 'st', 0.5, -1.4, 1.78), ('c', 'st', 0.45, -1.1, 1.76)], [('a', 2.0, 1.0, 0.9)], 40, 48, 0.012, 0),
@@ -514,7 +514,7 @@ def hook_fx():
     cx, cy = CAGE
     iron = MATS.get('iron_bar') or mat_block('lock_iron', (0.3, 0.3, 0.32), var=0.05, metallic=0.85)
     m = MB(); m.box(0, 0, -0.08, 0.06, 0.16, 0.18, iron); m.box(0, 0, 0.06, 0.04, 0.12, 0.1, iron)
-    lock = m.build('padlock', loc=(cx + 0.5, cy - 0.05, 0.55))
+    lock = m.build('padlock', loc=(cx + 0.5, cy + 0.08, 0.55))
     write_keys(lock, 'rotation_euler', 1, [1, 4, 6, 8, 10], [math.radians(-70), math.radians(-60), 0.0, math.radians(8), 0.0])
     write_keys(lock, 'location', 2, [1, 5, 6, 8], [0.75, 0.62, 0.55, 0.56])
     fl = light('lock_flash', 'POINT', (cx + 0.95, cy - 0.35, 0.7), 0, (1.0, 0.04, 0.03), 0.3)
