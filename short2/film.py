@@ -368,8 +368,8 @@ def stomp_fx(C):
 # (t0, t1, cam path, target path, lens0, lens1, shake, roll_deg)
 CX, CY = CAGE
 SHOTS = [
-    (0.0, 1.6, [('a', BED[0] - 1.0, BED[1] - 1.45, 0.32), ('a', BED[0] - 0.75, BED[1] - 1.1, 0.3)], [('a', BED[0], BED[1], 0.18)], 22, 26, 0.01, -14),
-    (1.6, 3.0, [('a', 1.4, -2.6, 1.15), ('a', 1.5, -2.35, 1.15)], [('a', 1.95, 0.9, 0.85)], 26, 26, 0.012, 0),
+    (0.0, 1.0, [('a', 0.93, 0.98, 0.30), ('a', 1.02, 0.92, 0.33)], [('a', 2.6, 0.95, 1.0)], 22, 26, 0.02, 8),   # HOOK: POV from inside the cage, lock slams + red flash
+    (1.0, 3.0, [('a', 1.4, -2.6, 1.15), ('a', 1.5, -2.35, 1.15)], [('a', 1.95, 0.9, 0.85)], 26, 26, 0.012, 0),
     (3.0, 4.2, [('c', 'rd', 0.25, 2.1, 1.25), ('c', 'rd', 0.2, 1.85, 1.28)], [('h', 'rd', 0, 0.26, -0.12)], 40, 44, 0.008, 6),
     (4.2, 5.8, [('c', 'st', 0.5, -1.4, 1.78), ('c', 'st', 0.45, -1.1, 1.76)], [('a', 2.0, 1.0, 0.9)], 40, 48, 0.012, 0),
     (5.8, 7.2, [('c', 'st', 0.25, 2.6, 0.4), ('c', 'st', 0.2, 2.25, 0.45)], [('c', 'st', 0, 0, 1.6)], 22, 22, 0.02, -5),
@@ -508,6 +508,18 @@ def setup_render(scene, opts):
     vs.exposure = 1.25
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'
 
+
+def hook_fx():
+    """cold open: padlock slams shut on the cage, red Minecraft-style flash"""
+    cx, cy = CAGE
+    iron = MATS.get('iron_bar') or mat_block('lock_iron', (0.3, 0.3, 0.32), var=0.05, metallic=0.85)
+    m = MB(); m.box(0, 0, -0.08, 0.06, 0.16, 0.18, iron); m.box(0, 0, 0.06, 0.04, 0.12, 0.1, iron)
+    lock = m.build('padlock', loc=(cx + 0.5, cy - 0.05, 0.55))
+    write_keys(lock, 'rotation_euler', 1, [1, 4, 6, 8, 10], [math.radians(-70), math.radians(-60), 0.0, math.radians(8), 0.0])
+    write_keys(lock, 'location', 2, [1, 5, 6, 8], [0.75, 0.62, 0.55, 0.56])
+    fl = light('lock_flash', 'POINT', (cx + 0.75, cy - 0.1, 0.6), 0, (1.0, 0.04, 0.03), 0.3)
+    write_keys(fl.data, 'energy', -1, [1, 5, 6, 9, 13, 14, 17, 30], [0, 0, 420, 0, 0, 180, 0, 0])
+
 # ------------------------------------------------------------------ main
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -527,6 +539,7 @@ def main():
     cat = Cat((CAGE[0], CAGE[1], 0.04), 180.0); cat.build(); cat.animate()
     embers(C['ns'], DROP, 20.2)
     stomp_fx(C)
+    hook_fx()
     build_cameras(C, scene)
     setup_world(scene)
     scene.render.engine = 'CYCLES'

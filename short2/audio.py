@@ -7,7 +7,7 @@ L = np.zeros(N); R = np.zeros(N)
 rng = np.random.default_rng(11)
 BPM = 130.0; BEAT = 60 / BPM; DROP = 8.0
 STEP_TIMES = [DROP + k * BEAT for k in range(14, 23)]
-CUTS = [1.6, 3.0, 4.2, 5.8, 7.2, 8.0, 8.6, 11.0, 12.6, 13.4, 14.4, 17.0, 18.6, 20.2]
+CUTS = [1.0, 3.0, 4.2, 5.8, 7.2, 8.0, 8.6, 11.0, 12.6, 13.4, 14.4, 17.0, 18.6, 20.2]
 
 def tt(d): return np.arange(int(d * SR)) / SR
 def add(sig, t, g=1.0, pan=0.0):
@@ -92,7 +92,13 @@ for k in range(40):                                                  # crickets
     c = np.sin(2 * np.pi * 4300 * tt(0.08)) * env(0.08, 0.002, 40) * 0.05
     add(c, t0, pan=rng.uniform(-0.8, 0.8))
 add(pad(8.0, [87.3, 103.8, 130.8], 0.4), 0.0)                      # F minor drone
-add(meow(0.8, 0.9), 0.4, 0.35, pan=-0.5)                             # distant meow over the empty bed
+def clank(d=0.9):
+    t = tt(d)
+    s = sum(np.sin(2 * np.pi * f * t) * a for f, a in ((523, .5), (1187, .35), (1913, .25), (2741, .18), (3529, .12)))
+    return reverb(s * env(d, 0.0005, 9) + hp(noise(d), 2) * env(d, 0.0005, 60) * 0.6, 0.35) * 0.7
+add(clank(), 0.17, 1.0); add(impact(0.7, 70, 0.9, 0.4), 0.17)        # padlock SLAMS (hook)
+add(hp(noise(0.5), 3) * env(0.5, 0.02, 5) * 0.35, 0.3, pan=-0.2)      # cat hiss
+add(clank(0.5) * 0.4, 0.45, pan=0.3)                                  # rattle
 add(meow(0.6, 1.15), 2.1, 0.75, pan=0.3)                             # caged cat
 for k in range(4):                                                   # cage rattle
     add(hp(noise(0.05), 2) * env(0.05, 0.001, 50) * 0.35, 1.9 + k * 0.07)

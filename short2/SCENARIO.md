@@ -7,8 +7,8 @@ Music: synthesized phonk, 130 BPM, quiet eerie intro, DROP exactly at 8.00 s. Ne
 
 | # | time (s) | frames | shot | action | sound |
 |---|---|---|---|---|---|
-| 1 | 0.0-1.6 | 1-48 | ECU low dutch -14, slow push | empty cat bed, broken fence, dropped fish | crickets, wind, distant meow |
-| 2 | 1.6-3.0 | 49-90 | medium | raider beside an iron cage, cat inside | cage rattle, meow |
+| 1 | 0.0-1.0 | 1-30 | HOOK: POV from inside the cage, 22 mm, dutch 8 | padlock slams shut through the bars, red flash, raider looms outside | metal SLAM, cat hiss, rattle |
+| 2 | 1.0-3.0 | 31-90 | medium | raider beside an iron cage, cat inside | cage rattle, meow |
 | 3 | 3.0-4.2 | 91-126 | CU low, dutch 6 | raider's wide grin, orange visor eyes | low hum |
 | 4 | 4.2-5.8 | 127-174 | over-shoulder behind Steve, slow push | Steve sees raider + cage across the field | heartbeat |
 | 5 | 5.8-7.2 | 175-216 | low-angle hero, moon behind | Steve walks toward camera | riser starts |
