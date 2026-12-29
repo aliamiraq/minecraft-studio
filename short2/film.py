@@ -567,7 +567,7 @@ def main():
         print("FRAME", f, "%.1fs" % (time.time() - t0), flush=True)
     # missing / empty frame check for this shard
     bad = [f for f in mine if not os.path.exists(os.path.join(outdir, 'f_%05d.png' % f))
-           or os.path.getsize(os.path.join(outdir, 'f_%05d.png' % f)) == 0]
+           or os.path.getsize(os.path.join(outdir, 'f_%05d.png' % f)) < 1024]
     print("CHECK shard", opts.shard, "expected", len(mine), "bad", bad, flush=True)
     if bad:
         raise SystemExit("missing/empty frames: %s" % bad)
