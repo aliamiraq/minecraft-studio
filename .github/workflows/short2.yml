@@ -11,11 +11,18 @@ on:
       frames:
         description: 'optional comma list of frames to render as stills (test)'
         default: ''
+      half:
+        description: 'all | 0 | 1 (split a long render into two chained runs)'
+        default: 'all'
+      prev_run:
+        description: 'run id of half 0 (set automatically for half 1)'
+        default: ''
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: short2
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   BLENDER: blender-4.2.5-linux-x64
 jobs:
@@ -55,14 +62,14 @@ jobs:
         run: |
           set -o pipefail
           ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P short2/film.py -- \
-            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out --frames '${{ github.event.inputs.frames }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out --frames '${{ github.event.inputs.frames }}' --half '${{ github.event.inputs.half }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
           ls out | wc -l
       - name: Encode segment
         if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
         run: |
           FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
           mkdir -p seg
-          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_$(printf %03d ${{ matrix.shard }}).mp4
+          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_${{ github.event.inputs.half }}_$(printf %03d ${{ matrix.shard }}).mp4
           rm -rf out && mkdir out && mv seg/* out/
       - uses: actions/upload-artifact@v4
         with:
@@ -80,7 +87,18 @@ jobs:
           pattern: part-*
           path: parts
           merge-multiple: true
+      - name: Chain halves
+        if: github.event.inputs.half != 'all' && github.event.inputs.half != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event.inputs.half }}" = "0" ]; then
+            gh workflow run short2.yml --ref ${GITHUB_REF_NAME} -f mode=${{ github.event.inputs.mode }} -f shards=${{ github.event.inputs.shards }} -f half=1 -f prev_run=${{ github.run_id }}
+          else
+            gh workflow run short2-post.yml --ref ${GITHUB_REF_NAME} -f run_id=${{ github.event.inputs.prev_run }} -f run_id2=${{ github.run_id }} -f mode=${{ github.event.inputs.mode }}
+          fi
       - name: Build output
+        if: github.event.inputs.half == 'all' || github.event.inputs.half == ''
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
           pip install -q numpy
@@ -94,11 +112,12 @@ jobs:
             bash short2/post.sh parts renders/short2/wrong_cat_${{ github.event.inputs.mode }}.mp4
           fi
       - uses: actions/upload-artifact@v4
+        if: github.event.inputs.half == 'all' || github.event.inputs.half == ''
         with:
           name: short2-output
           path: renders/short2/
       - name: Publish video to a release
-        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == '' && (github.event.inputs.half == 'all' || github.event.inputs.half == '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

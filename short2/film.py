@@ -484,7 +484,7 @@ def setup_render(scene, opts):
     r.engine = 'CYCLES'
     cy = scene.cycles
     cy.device = 'CPU'
-    q = {'preview': (540, 960, 32), 'draft': (360, 640, 16), 'full': (720, 1280, 40)}[opts.mode]
+    q = {'preview': (540, 960, 32), 'draft': (360, 640, 16), 'full': (720, 1280, 40), 'native': (1080, 1920, 40)}[opts.mode]
     r.resolution_x, r.resolution_y, cy.samples = q
     r.resolution_percentage = 100
     cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.03
@@ -530,6 +530,7 @@ def main():
     ap.add_argument('--out', default='out')
     ap.add_argument('--volume', type=int, default=1)
     ap.add_argument('--frames', default='')
+    ap.add_argument('--half', default='all')
     opts = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -566,6 +567,9 @@ def main():
         mine = allf[opts.shard::opts.shards]
     else:
         allf = [f for f in range(1, NFRAMES + 1) if not is_black(f)]
+        if opts.half in ('0', '1'):
+            h = len(allf) // 2
+            allf = allf[:h] if opts.half == '0' else allf[h:]
         # contiguous chunks so each shard encodes one segment
         n = len(allf); a = n * opts.shard // opts.shards; b = n * (opts.shard + 1) // opts.shards
         mine = allf[a:b]
