@@ -144,9 +144,13 @@ add(whoosh(0.5, 0.5), 17.0); add(impact(0.6, 80, 0.7, 0.5), 18.2)       # raider
 add(riser(1.4), 18.8, 0.7)
 add(impact(1.2, 60, 1.0, 0.3), 20.15)                                  # hard cut
 for c in CUTS: add(whoosh(0.3, 0.28), max(0, c - 0.18), pan=rng.uniform(-0.4, 0.4))
-# hard silence 20.2-20.9, then end card
+# loop tail 20.2-22: back to the night at the cage, swell lands on the loop's padlock slam
 i0, i1 = int(20.35 * SR), int(22.0 * SR)
-L[i0:i1] *= 0.0; R[i0:i1] *= 0.0
+L[i0:i1] *= 0.15; R[i0:i1] *= 0.15
+add(lp(noise(1.8), 60) * 0.25, 20.2)                                  # wind returns
+add(pad(1.8, [87.3, 103.8, 130.8], 0.35), 20.2)                       # F minor drone (same as the intro)
+add(clank(0.6) * 0.6, 21.53)                                          # padlock bursts open
+sw = riser(0.8); add(sw * np.linspace(0.2, 1, len(sw)), 21.2, 0.6)   # swell into the loop
 add(impact(0.5, 50, 0.6, 0.0), 20.4); add(impact(0.5, 50, 0.6, 0.0), 20.9)  # text hits
 add(meow(0.55, 1.2), 21.35, 0.9)                                        # loop back to shot 1
 

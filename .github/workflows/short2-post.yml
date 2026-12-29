@@ -8,6 +8,9 @@ on:
       run_id2:
         description: 'optional second render run (half 1)'
         default: ''
+      run_id3:
+        description: 'optional third render run (loop tail)'
+        default: ''
       mode:
         default: 'draft'
 permissions:
@@ -32,6 +35,14 @@ jobs:
           path: parts
           merge-multiple: true
           run-id: ${{ github.event.inputs.run_id2 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        if: github.event.inputs.run_id3 != ''
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.run_id3 }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build video
         run: |

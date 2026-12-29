@@ -21,4 +21,4 @@ Music: synthesized phonk, 130 BPM, quiet eerie intro, DROP exactly at 8.00 s. Ne
 | 12 | 14.4-17.0 | 433-510 | tracking backwards, handheld | Nether Steve stomps toward camera, ground cracks on beats | stomps on beat |
 | 13 | 17.0-18.6 | 511-558 | wide | raider backs away and falls | whoosh, thud |
 | 14 | 18.6-20.2 | 559-606 | POV from ground, dutch 10, 20 mm | Nether Steve looms, raises fist | bass swell, hard cut |
-| 15 | 20.2-22.0 | 607-660 | black end card | HE TOUCHED / THE WRONG CAT. ... meow. | silence, then meow (loops to shot 1) |
+| 15 | 20.2-22.0 | 607-660 | LOOP: back to ECU of the cat behind bars, slow pull-out ending exactly on frame 1's framing | text HE TOUCHED / THE WRONG CAT. over the shot; padlock bursts open; cat lowers head to frame-1 pose | wind + intro drone return, meow, lock clank, swell that lands on the loop's padlock slam |

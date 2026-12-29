@@ -160,8 +160,8 @@ class Cat:
     def animate(self):
         fr = list(range(1, NFRAMES + 1))
         # tail sway, faster when scared; head: down & sad -> looks up at Steve (13.6) -> hopeful tilt
-        pitch = Track([(0, -18), (13.5, -18), (13.9, 22, 'o'), (20, 18)])
-        yaw = Track([(0, 0), (2.0, 25), (2.8, -10), (13.5, -10), (13.9, -28), (20, -28)])
+        pitch = Track([(0, -18), (13.5, -18), (13.9, 22, 'o'), (20.4, 18), (21.8, -18)])
+        yaw = Track([(0, 0), (2.0, 25), (2.8, -10), (13.5, -10), (13.9, -28), (20.4, -28), (21.8, 0)])
         roll = Track([(0, 0), (14.0, 0), (14.3, 12), (20, 12)])
         write_keys(self.head, 'rotation_euler', 0, fr, [math.radians(pitch(T(f))) for f in fr])
         write_keys(self.head, 'rotation_euler', 2, fr, [math.radians(yaw(T(f))) for f in fr])
@@ -382,6 +382,7 @@ SHOTS = [
     (14.4, 17.0, [('c', 'ns', 0.35, 3.1, 0.85), ('c', 'ns', 0.3, 2.6, 0.95)], [('c', 'ns', 0, 0, 1.35)], 24, 24, 0.09, 3),
     (17.0, 18.6, [('a', 5.6, -1.2, 1.3), ('a', 5.4, -0.9, 1.25)], [('c', 'rd', 0, 0, 0.8)], 26, 26, 0.05, 0),
     (18.6, 20.2, [('a', 4.7, 3.4, 0.8), ('a', 4.6, 3.25, 0.75)], [('h', 'ns', 0, 0, 0.1)], 24, 24, 0.04, 10),
+    (20.2, 22.0, [('a', CX + 0.03, CY - 0.70, 0.41), ('a', CX + 0.12, CY - 0.95, 0.40)], [('a', CX, CY - 0.2, 0.40)], 50, 38, 0.012, -11),   # LOOP: back to the caged cat, ends on frame 1's framing
 ]
 
 def eval_pt2(spec, t, C):
@@ -515,10 +516,10 @@ def hook_fx():
     iron = MATS.get('iron_bar') or mat_block('lock_iron', (0.3, 0.3, 0.32), var=0.05, metallic=0.85)
     m = MB(); m.box(0, 0, -0.08, 0.06, 0.16, 0.18, iron); m.box(0, 0, 0.06, 0.04, 0.12, 0.1, iron)
     lock = m.build('padlock', loc=(cx + 0.2, cy - 0.5, 0.55))
-    write_keys(lock, 'rotation_euler', 0, [1, 4, 6, 8, 10], [math.radians(-70), math.radians(-60), 0.0, math.radians(8), 0.0])
-    write_keys(lock, 'location', 2, [1, 5, 6, 8], [0.75, 0.62, 0.55, 0.56])
+    write_keys(lock, 'rotation_euler', 0, [1, 4, 6, 8, 10, 640, 646, 652, 660], [math.radians(-70), math.radians(-60), 0.0, math.radians(8), 0.0, 0.0, math.radians(-85), math.radians(-66), math.radians(-70)])
+    write_keys(lock, 'location', 2, [1, 5, 6, 8, 640, 646, 652, 660], [0.75, 0.62, 0.55, 0.56, 0.56, 0.82, 0.74, 0.75])
     fl = light('lock_flash', 'POINT', (cx - 0.35, cy - 0.9, 0.7), 0, (1.0, 0.04, 0.03), 0.3)
-    write_keys(fl.data, 'energy', -1, [1, 5, 6, 9, 13, 14, 17, 30], [0, 0, 110, 0, 0, 50, 0, 0])
+    write_keys(fl.data, 'energy', -1, [1, 5, 6, 9, 13, 14, 17, 30, 644, 646, 650, 660], [0, 0, 110, 0, 0, 50, 0, 0, 0, 90, 0, 0])
 
 # ------------------------------------------------------------------ main
 def main():
@@ -570,6 +571,8 @@ def main():
         if opts.half in ('0', '1'):
             h = len(allf) // 2
             allf = allf[:h] if opts.half == '0' else allf[h:]
+        elif opts.half == '2':
+            allf = [f for f in range(1, NFRAMES + 1) if is_black(f)]
         # contiguous chunks so each shard encodes one segment
         n = len(allf); a = n * opts.shard // opts.shards; b = n * (opts.shard + 1) // opts.shards
         mine = allf[a:b]
