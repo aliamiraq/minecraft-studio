@@ -21,7 +21,7 @@ permissions:
   contents: write
   actions: write
 concurrency:
-  group: short2
+  group: short2-${{ github.event.inputs.mode }}
   cancel-in-progress: false
 env:
   BLENDER: blender-4.2.5-linux-x64
