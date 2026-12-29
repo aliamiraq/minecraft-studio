@@ -1,0 +1,114 @@
+name: WRONG CAT (Blender render)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preview (2 stills per shot) | draft (low-res) | full (1080x1920)'
+        default: 'preview'
+      shards:
+        description: 'parallel machines (keep 6 or less)'
+        default: '4'
+      frames:
+        description: 'optional comma list of frames to render as stills (test)'
+        default: ''
+permissions:
+  contents: write
+concurrency:
+  group: short2
+  cancel-in-progress: true
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 6 ] && SH=6
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 ffmpeg > /dev/null
+      - name: Render shard
+        run: |
+          set -o pipefail
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P short2/film.py -- \
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out --frames '${{ github.event.inputs.frames }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
+          ls out | wc -l
+      - name: Encode segment
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
+        run: |
+          FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
+          mkdir -p seg
+          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_$(printf %03d ${{ matrix.shard }}).mp4
+          rm -rf out && mkdir out && mv seg/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: out/
+          retention-days: 5
+  combine:
+    needs: [render]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Build output
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          pip install -q numpy
+          mkdir -p renders/short2
+          if [ -n "${{ github.event.inputs.frames }}" ]; then
+            mkdir -p renders/short2/test && cp parts/f_*.png renders/short2/test/
+          elif [ "${{ github.event.inputs.mode }}" = "preview" ]; then
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=216:384,tile=7x4:padding=4:color=black" -frames:v 1 renders/short2/preview_sheet.jpg
+            mkdir -p renders/short2/preview && cp parts/f_*.png renders/short2/preview/
+          else
+            bash short2/post.sh parts renders/short2/wrong_cat_${{ github.event.inputs.mode }}.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short2-output
+          path: renders/short2/
+      - name: Publish video to a release
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "wrongcat-${{ github.event.inputs.mode }}-${{ github.run_id }}" renders/short2/*.mp4 --target ${GITHUB_REF_NAME} --title "WRONG CAT ${{ github.event.inputs.mode }} (run ${{ github.run_id }})" --notes "Rendered by short2/film.py" --prerelease || true
+          find renders/short2 -name '*.mp4' -size +95M -delete
+      - name: Commit preview
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin ${GITHUB_REF_NAME} || true
+          git add renders
+          git commit -m "WRONG CAT ${{ github.event.inputs.mode }} [skip ci]" || exit 0
+          git push

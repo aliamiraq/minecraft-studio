@@ -8,6 +8,9 @@ on:
       shards:
         description: 'parallel machines (keep 6 or less)'
         default: '4'
+      frames:
+        description: 'optional comma list of frames to render as stills (test)'
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -52,10 +55,10 @@ jobs:
         run: |
           set -o pipefail
           ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P short2/film.py -- \
-            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out --frames '${{ github.event.inputs.frames }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
           ls out | wc -l
       - name: Encode segment
-        if: github.event.inputs.mode != 'preview'
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
         run: |
           FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
           mkdir -p seg
@@ -82,7 +85,9 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
           pip install -q numpy
           mkdir -p renders/short2
-          if [ "${{ github.event.inputs.mode }}" = "preview" ]; then
+          if [ -n "${{ github.event.inputs.frames }}" ]; then
+            mkdir -p renders/short2/test && cp parts/f_*.png renders/short2/test/
+          elif [ "${{ github.event.inputs.mode }}" = "preview" ]; then
             ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=216:384,tile=7x4:padding=4:color=black" -frames:v 1 renders/short2/preview_sheet.jpg
             mkdir -p renders/short2/preview && cp parts/f_*.png renders/short2/preview/
           else
@@ -93,7 +98,7 @@ jobs:
           name: short2-output
           path: renders/short2/
       - name: Publish video to a release
-        if: github.event.inputs.mode != 'preview'
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
