@@ -257,7 +257,7 @@ def lily_extras(p):
     p['armm1'].box(0, 0, -0.69, 0.18, 0.25, 0.05, BLOOD_DK)
 
 LILY_M = dict(torso=HOODIE, legs=JEANS_G, shoes=BOOTS, sleeve=PLAID, hand=SKIN_L, skin=SKIN_L)
-lily = humanoid('lily', (-0.9, 0.2, 0), math.radians(200), LILY_M,
+lily = humanoid('lily', (-0.9, 0.2, 0), 200, LILY_M,
                 dict(lean=12, twist=8, leg1=-18, **{'leg-1': 14}, arm1=(55, 0, 40), **{'arm-1': (-10, 0, -12)}, head=(-6, 10, -4)),
                 slim=True, extras=lily_extras)
 
@@ -288,7 +288,7 @@ def nova_extras(p):
     p['armm1'].box(0, 0.08, -0.72, 0.06, 0.22, 0.06, flat('torch2', (0.1, 0.1, 0.11), 0.35, metallic=0.6))
 
 NOVA_M = dict(torso=TANK, legs=CARGO, shoes=RED_HI, sleeve=OLIVE, hand=SKIN_N, skin=SKIN_N)
-nova = humanoid('nova', (1.35, 2.6, 0), math.radians(195), NOVA_M,
+nova = humanoid('nova', (1.35, 2.6, 0), 195, NOVA_M,
                 dict(lean=-6, arm1=(70, 0, 8), **{'arm-1': (30, 0, -20)}, head=(8, -6, 0), leg1=6, **{'leg-1': -4}),
                 slim=True, extras=nova_extras)
 # flashlight beam from her hand
@@ -318,7 +318,7 @@ def z_extras(p):
         p['armm%d' % s].box(0, 0.128, -0.58, 0.07, 0.01, 0.12, BLOOD)
     p['armm1'].box(0.129, 0.0, -0.35, 0.01, 0.12, 0.12, BONE)
 Z_M = dict(torso=Z_SHIRT, legs=Z_PANTS, shoes=flat('z_shoe', (0.05, 0.05, 0.05)), sleeve=Z_SHIRT, hand=Z_SKIN, skin=Z_SKIN)
-zom = humanoid('zombie', (-0.2, 4.2, 0), math.radians(186), Z_M,
+zom = humanoid('zombie', (-0.2, 4.2, 0), 186, Z_M,
                dict(lean=8, arm1=(88, 0, -4), **{'arm-1': (80, 0, 6)}, head=(-8, 10, -6), leg1=12, **{'leg-1': -8}),
                slim=False, extras=z_extras)
 zl = light('z_eyeglow', 'POINT', (0.1, 0.4, 0.22), 3, (1.0, 0.8, 0.2), 0.05); zl.parent = zom['head']
@@ -373,10 +373,10 @@ dr.build('drops')
 # rain: thin glowing streaks in front of the camera
 RAIN = bpy.data.materials.new('rain'); RAIN.use_nodes = True; rb = RAIN.node_tree.nodes['Principled BSDF']
 rb.inputs['Base Color'].default_value = (0.6, 0.75, 1.0, 1); rb.inputs['Emission Color'].default_value = (0.55, 0.7, 1.0, 1)
-rb.inputs['Emission Strength'].default_value = 0.8; rb.inputs['Alpha'].default_value = 0.35; rb.inputs['Roughness'].default_value = 0.1
+rb.inputs['Emission Strength'].default_value = 0.25; rb.inputs['Alpha'].default_value = 0.22; rb.inputs['Roughness'].default_value = 0.1
 rn = MB()
 for i in range(2600):
-    rn.box(R.uniform(-5, 5), R.uniform(-4, 9), R.uniform(0, 6), 0.007, 0.007, R.uniform(0.18, 0.38), RAIN)
+    rn.box(R.uniform(-5, 5), R.uniform(-4, 9), R.uniform(0, 6), 0.0045, 0.0045, R.uniform(0.15, 0.32), RAIN)
 rn.build('rain')
 ripple = MB()
 for i in range(180):
@@ -388,7 +388,8 @@ w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (0.006, 0.012, 0.03, 1)
 moon = light('moon', 'SUN', (0, 0, 30), 1.2, (0.55, 0.72, 1.0)); moon.rotation_euler = (math.radians(55), 0, math.radians(200))
 rim = light('rim', 'AREA', (0.5, 6.5, 3.5), 260, (0.25, 0.85, 1.0), 3.0); aim(rim, (0, 2, 1))
-key = light('key', 'AREA', (-2.4, -2.6, 1.6), 30, (0.9, 0.55, 0.35), 1.2); aim(key, (-0.5, 1, 1.2))
+key = light('key', 'AREA', (-2.4, -2.6, 1.6), 140, (0.9, 0.55, 0.35), 1.2); aim(key, (-0.5, 1, 1.2))
+fill = light('fill', 'AREA', (1.5, -3.5, 2.2), 90, (0.6, 0.7, 1.0), 2.5); aim(fill, (0, 1.5, 1.4))
 r = scene.render; r.engine = 'CYCLES'; scene.cycles.device = 'CPU'
 r.resolution_x, r.resolution_y = 1080, 1920; r.resolution_percentage = 50
 scene.cycles.samples = opts.samples; scene.cycles.use_denoising = True; scene.cycles.max_bounces = 4
@@ -406,6 +407,6 @@ def shot(name, loc, target, lens, fstop=2.8, roll=0.0):
     r.filepath = os.path.join(opts.out, 'ld_' + name + '.png'); bpy.ops.render.render(write_still=True)
 
 shot('wide', (-0.3, -4.6, 0.7), (0.0, 2.0, 1.1), 24, 4.0, -3)
-shot('lily', (-0.7, -1.6, 1.65), (-0.88, 0.12, 1.62), 60, 2.0, 2)
-shot('nova', (1.1, 0.8, 1.72), (1.33, 2.55, 1.7), 60, 2.0, -2)
-shot('zombie', (0.0, 2.2, 1.7), (-0.2, 4.1, 1.68), 55, 2.0, 3)
+shot('lily', (-0.6, -1.9, 1.55), (-0.88, 0.12, 1.5), 45, 2.0, 2)
+shot('nova', (1.0, 0.5, 1.6), (1.33, 2.55, 1.55), 45, 2.0, -2)
+shot('zombie', (0.1, 2.0, 1.6), (-0.2, 4.1, 1.55), 45, 2.0, 3)
