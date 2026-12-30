@@ -19,3 +19,19 @@ Reference for look and acting only. Our versions are original builds in code: ow
 
 ## Shared rendering cues from the sample
 - 16px painted skins with shading, sharp pixels, wet blue rain streaks, red carpet interior, oak plank house, cobblestone wall, night sky.
+
+## OUR ORIGINAL VERSIONS (changed so they are not copies) - 2026-12-30
+### LILY (replaces Girl A, victim)
+- Hair: auburn/copper, one thick side braid over the right shoulder (not loose brown).
+- Head: band of small blue cornflowers + red berries on a brown twig (not white daisies).
+- Top: oversized teal hoodie with cream 3px plaid on the sleeves only, hood down, drawstrings.
+- Bottom: ripped light-grey jeans (knee holes), brown ankle boots.
+- Face: freckles (2 px), green eyes.
+- Blood: blocky blooms on the hoodie side and forearm, trail drops.
+### NOVA (replaces Girl B, survivor)
+- Hair: deep teal-black, two high space buns with a silver pin (not one bun + gold clip), short fringe.
+- Eyes: amber/honey irises, thick brows.
+- Top: olive cargo jacket open over a charcoal tank top, rolled sleeves, chest pocket.
+- Bottom: black cargo pants with side pockets, red high-top sneakers, silver belt buckle.
+- Accessory: fingerless black gloves, small flashlight on her belt (useful for horror lighting).
+- Normal blocky body proportions.
