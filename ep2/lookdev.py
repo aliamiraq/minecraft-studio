@@ -6,7 +6,7 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ap = argparse.ArgumentParser(); ap.add_argument('--out', default='out'); ap.add_argument('--samples', type=int, default=64)
-ap.add_argument('--only', default='creature,creature_cu')
+ap.add_argument('--only', default='creature,creature_cu,creature_side')
 opts = ap.parse_args(argv)
 
 for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
@@ -388,18 +388,18 @@ ripple.build('splashes')
 # Inspired by "SCP-096" by Dr Dan, SCP Wiki (https://scpwiki.com/scp-096), CC BY-SA 3.0 - credit in video description.
 def skin_mat():
     m = bpy.data.materials.new('g_skin'); m.use_nodes = True; nt = m.node_tree; N_ = nt.nodes; L_ = nt.links
-    bs = N_['Principled BSDF']; bs.inputs['Roughness'].default_value = 0.6
-    tc = N_.new('ShaderNodeTexCoord'); nz = N_.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 14; nz.inputs['Detail'].default_value = 6
-    cr_ = N_.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].color = (*srgb('#7d6a2c'), 1); cr_.color_ramp.elements[1].color = (*srgb('#c4ad5e'), 1)
+    bs = N_['Principled BSDF']; bs.inputs['Roughness'].default_value = 0.48
+    tc = N_.new('ShaderNodeTexCoord'); nz = N_.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 7; nz.inputs['Detail'].default_value = 6
+    cr_ = N_.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].color = (*srgb('#6b5a24'), 1); cr_.color_ramp.elements[1].color = (*srgb('#ad9a4e'), 1)
     cr_.color_ramp.elements[0].position = 0.35; cr_.color_ramp.elements[1].position = 0.65
-    bp = N_.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.25
+    bp = N_.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.12
     L_.new(tc.outputs['Object'], nz.inputs['Vector']); L_.new(nz.outputs['Fac'], cr_.inputs['Fac']); L_.new(cr_.outputs['Color'], bs.inputs['Base Color'])
     L_.new(nz.outputs['Fac'], bp.inputs['Height']); L_.new(bp.outputs['Normal'], bs.inputs['Normal']); return m
 C_BONE = skin_mat()
 C_LIP = flat('g_lip', srgb('#5a0a0c'), 0.35)
 C_TOOTH = flat('g_tooth', srgb('#d9cfb0'), 0.35)
 C_WHITE = flat('g_white', srgb('#f2f0ea'), 0.3)
-C_PUP = flat('g_pupil', srgb('#0a0a0a'), 0.3)
+C_PUP = flat('g_pupil', srgb('#000000'), 0.2)
 def _fin(ob, mat, smooth=True):
     ob.data.materials.append(mat)
     if smooth:
@@ -430,34 +430,39 @@ for sx in (-1, 1):
 for i in range(6):                                          # ribs showing on the sides
     y = 0.7 + i * 0.07
     for sx in (-1, 1): cyl('g_rib%d%d' % (i, sx), (X0 + sx * 0.12, y, 0.62), (X0 + sx * 0.15, y + 0.02, 0.5), 0.012, C_BONE)
-cyl('g_neck', (X0, 0.6, 0.66), (X0, 0.2, 0.74), 0.045, C_BONE, r2=0.04)
+cyl('g_neck', (X0, 0.6, 0.66), (X0, 0.14, 0.73), 0.034, C_BONE, r2=0.03)
+ball('g_adam', (X0, 0.3, 0.66), 0.025, C_BONE)
 # bald skull, slightly long at the back
-HC = Vector((X0, 0.1, 0.8)); R = 0.17
-ball('g_skull', HC + Vector((0, 0.03, 0.01)), R, C_BONE, sc=(0.95, 1.12, 1.0), seg=32)
-ball('g_brow', HC + Vector((0, -0.12, 0.06)), 0.09, C_BONE, sc=(1.6, 0.5, 0.45))
-for sx in (-1, 1): ball('g_cheek%d' % sx, HC + Vector((sx * 0.09, -0.11, -0.04)), 0.05, C_BONE, sc=(1, 0.7, 1))
-ball('g_jaw', HC + Vector((0, -0.07, -0.1)), 0.12, C_BONE, sc=(1.05, 0.95, 0.7))
-# boxy bulging eyes, pupils glancing sideways
-for sx in (-1, 1):
-    e = HC + Vector((sx * 0.06, -0.165, 0.04))
-    tbox('g_eyew%d' % sx, e, (0.065, 0.03, 0.085), 0, C_WHITE)
-    tbox('g_eyep%d' % sx, e + Vector((-0.017, -0.012, -0.005)), (0.026, 0.012, 0.042), 0, C_PUP)
-# clenched grin, gums bared ear to ear
-N = 19
+HC = Vector((X0, 0.06, 0.78)); R = 0.14
+ball('g_skull', HC + Vector((0, 0.035, 0.015)), R, C_BONE, sc=(0.93, 1.18, 1.02), seg=40)
+ball('g_brow', HC + Vector((0, -0.1, 0.05)), 0.075, C_BONE, sc=(1.55, 0.5, 0.42))
+for sx in (-1, 1): ball('g_cheek%d' % sx, HC + Vector((sx * 0.075, -0.09, -0.035)), 0.042, C_BONE, sc=(1, 0.75, 1.05))
+ball('g_jaw', HC + Vector((0, -0.055, -0.085)), 0.1, C_BONE, sc=(1.02, 0.95, 0.68))
+for sx in (-1, 1):                                       # boxy bulging eyes, pupils glancing to its right
+    e = HC + Vector((sx * 0.05, -0.138, 0.035))
+    tbox('g_eyew%d' % sx, e, (0.052, 0.026, 0.07), 0, C_WHITE)
+    tbox('g_eyep%d' % sx, e + Vector((-0.013, -0.011, -0.004)), (0.02, 0.008, 0.034), 0, C_PUP)
+# clenched grin: narrow, uneven, yellowed teeth over dark gums, corners pulled up to the cheeks
+rnd = random.Random(96); N = 27
+TC = [flat('g_t%d' % i, srgb(c), 0.35) for i, c in enumerate(('#d8cda8', '#cbbd8f', '#e2d9bb', '#b9a877'))]
 for i in range(N):
-    ang = math.radians(-62 + 124 * i / (N - 1)); k = (i - (N - 1) / 2) / ((N - 1) / 2)
-    rr = 0.165; cx = HC.x + math.sin(ang) * rr * 0.92; cy = HC.y - 0.035 - math.cos(ang) * rr; cz = HC.z - 0.085 + 0.045 * k * k
-    tbox('g_gum%d' % i, (cx, cy + 0.006, cz), (0.026, 0.012, 0.085), -ang, C_LIP)
-    tbox('g_tu%d' % i, (cx, cy - 0.004, cz + 0.016), (0.016, 0.01, 0.03), -ang, C_TOOTH)
-    tbox('g_tl%d' % i, (cx, cy - 0.004, cz - 0.016), (0.016, 0.01, 0.028), -ang, C_TOOTH)
+    ang = math.radians(-66 + 132 * i / (N - 1)); k = (i - (N - 1) / 2) / ((N - 1) / 2)
+    rr = 0.136; cx = HC.x + math.sin(ang) * rr * 0.92; cy = HC.y - 0.028 - math.cos(ang) * rr; cz = HC.z - 0.072 + 0.042 * k * k
+    tbox('g_gum%d' % i, (cx, cy + 0.006, cz), (0.018, 0.012, 0.07 - 0.02 * abs(k)), -ang, C_LIP)
+    for row, dz in (('u', 1), ('l', -1)):
+        h = rnd.uniform(0.018, 0.028) * (1 - 0.35 * abs(k)); w = rnd.uniform(0.009, 0.0125)
+        tb = tbox('g_t%s%d' % (row, i), (cx + rnd.uniform(-0.002, 0.002), cy - 0.003 + rnd.uniform(-0.002, 0.002), cz + dz * (0.004 + h / 2)), (w, 0.009, h), -ang + rnd.uniform(-0.15, 0.15), rnd.choice(TC))
+        tb.rotation_euler.y = rnd.uniform(-0.12, 0.12)
+for sx in (-1, 1):                                       # smile creases
+    cyl('g_crease%d' % sx, HC + Vector((sx * 0.12, -0.085, -0.06)), HC + Vector((sx * 0.105, -0.1, -0.005)), 0.007, C_LIP)
 def limb(tag, pts, r):
     for i in range(len(pts) - 1): cyl('g_%s%d' % (tag, i), pts[i], pts[i + 1], r * (1 - 0.25 * i), C_BONE)
-    for p_ in pts[1:-1]: ball('g_%sj' % tag, p_, r * 1.3, C_BONE, seg=12)
+    for p_ in pts[1:-1]: ball('g_%sj' % tag, p_, r * 1.08, C_BONE, seg=12)
 ARM = [(X0 - 0.19, 0.62, 0.64), (X0 - 0.6, 0.3, 0.42), (X0 - 0.82, -0.5, 0.03)]
 LEG = [(X0 - 0.11, 1.45, 0.48), (X0 - 0.65, 1.2, 0.4), (X0 - 0.8, 0.65, 0.03)]
 for side, f in (('L', lambda p: p), ('R', mx)):
     a_ = [f(p) for p in ARM]; l_ = [f(p) for p in LEG]
-    limb('arm' + side, a_, 0.04); limb('leg' + side, l_, 0.05)
+    limb('arm' + side, a_, 0.032); limb('leg' + side, l_, 0.04)
     h_ = Vector(a_[-1]); d = (h_ - Vector(a_[-2])).normalized(); d.z = 0; d.normalize()
     ball('g_palm' + side, h_, 0.04, C_BONE, sc=(1.1, 1.4, 0.4), seg=12)
     side_v = Vector((-d.y, d.x, 0))
@@ -493,7 +498,8 @@ def shot(name, loc, target, lens, fstop=2.8, roll=0.0):
     r.filepath = os.path.join(opts.out, 'ld_' + name + '.png'); bpy.ops.render.render(write_still=True)
 
 shot('creature', (1.35, -1.5, 0.28), (0.55, 0.45, 0.5), 26, 4.0, -4)
-shot('creature_cu', (0.95, -0.8, 0.72), (0.55, 0.1, 0.76), 50, 2.8, 3)
+shot('creature_cu', (0.85, -0.7, 0.72), (0.55, 0.06, 0.75), 55, 2.8, 3)
+shot('creature_side', (-0.9, -0.35, 0.35), (0.6, 0.55, 0.5), 30, 4.0, 2)
 shot('wide', (-0.3, -4.6, 0.7), (0.0, 2.0, 1.1), 24, 4.0, -3)
 shot('lily', (-0.6, -1.9, 1.55), (-0.88, 0.12, 1.5), 45, 2.0, 2)
 shot('nova', (1.0, 0.5, 1.6), (1.33, 2.55, 1.55), 45, 2.0, -2)
