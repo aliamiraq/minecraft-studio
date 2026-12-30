@@ -16,7 +16,7 @@ scene = bpy.context.scene
 P = 0.0625
 
 # ---------------- palette (original: ash-green rot, torn rust shirt, one dead eye)
-SKIN = mat_block('z_skin', srgb('#5d6b4a'), var=0.18)
+SKIN = mat_block('z_skin', srgb('#4a5a36'), var=0.18)
 SKIN_DK = mat_block('z_skin_dk', srgb('#38432b'), var=0.15)
 BONE = mat_block('z_bone', srgb('#d8d2bc'), var=0.08, rough=0.6)
 SHIRT = mat_block('z_shirt', srgb('#7c3a1d'), var=0.2)
@@ -48,7 +48,7 @@ for side, rx in ((-1, -8), (1, 14)):
     m.box(side * 0.02, 0.127, -0.25, 0.12, 0.01, 0.1, HOLE)
     m.build('z_legm%d' % side, piv)
 # arms reaching forward, skin forearms, bloody hands
-for side, rx, rz in ((-1, -82, 6), (1, -96, -4)):
+for side, rx, rz in ((-1, 84, 6), (1, 98, -4)):
     piv = empty('z_arm%d' % side, (side * 0.375, 0, 1.4), root); piv.rotation_euler = (math.radians(rx), math.radians(rz * 0.5), math.radians(rz))
     m = MB()
     m.box(0, 0, -0.1, 0.26, 0.26, 0.24, SHIRT)
@@ -108,7 +108,7 @@ w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
 w.node_tree.nodes['Background'].inputs[0].default_value = (0.004, 0.008, 0.018, 1)
 moon = light('moon', 'SUN', (0, 0, 30), 1.4, (0.55, 0.75, 1.0)); moon.rotation_euler = (math.radians(55), 0, math.radians(20)); moon.data.angle = math.radians(1.5)
 rim = light('rim', 'AREA', (0.4, 2.2, 2.6), 160, (0.25, 0.85, 1.0), 1.2); aim(rim, (0, 0, 1.4))
-key = light('key', 'AREA', (-1.6, -2.4, 0.6), 55, (1.0, 0.45, 0.2), 0.8); aim(key, (0, 0, 1.5))
+key = light('key', 'AREA', (-1.6, -2.4, 0.6), 22, (1.0, 0.45, 0.2), 0.8); aim(key, (0, 0, 1.5))
 fill = light('fill', 'POINT', (1.8, -2.0, 2.4), 6, (0.4, 0.5, 0.9), 0.5)
 
 r = scene.render; r.engine = 'CYCLES'; scene.cycles.device = 'CPU'
@@ -129,5 +129,5 @@ def shot(name, loc, target, lens, roll=0.0):
     scene.camera = c; os.makedirs(opts.out, exist_ok=True)
     r.filepath = os.path.join(opts.out, name + '.png'); bpy.ops.render.render(write_still=True)
 
-shot('zombie_face', (0.25, -1.6, 1.78), (0.02, -0.05, 1.72), 85, 3)
+shot('zombie_face', (0.35, -3.1, 1.7), (0.0, -0.2, 1.62), 70, 3)
 shot('zombie_full', (0.6, -4.2, 0.45), (0.0, 0, 1.1), 28, -4)
