@@ -386,11 +386,20 @@ ripple.build('splashes')
 
 # ------------------------------------------------------------ GRINNER (smooth skeletal crawler, our own code model)
 # Inspired by "SCP-096" by Dr Dan, SCP Wiki (https://scpwiki.com/scp-096), CC BY-SA 3.0 - credit in video description.
-C_BONE = flat('g_bone', srgb('#cbb57a'), 0.55)
-C_LIP = flat('g_lip', srgb('#3a0608'), 0.4)
-C_TOOTH = flat('g_tooth', srgb('#efe6cf'), 0.3)
-C_SOCK = flat('g_sock', srgb('#120806'), 0.9)
-C_PUP = flat('g_pup', srgb('#ffffff'), 0.2, emit=2.0)
+def skin_mat():
+    m = bpy.data.materials.new('g_skin'); m.use_nodes = True; nt = m.node_tree; N_ = nt.nodes; L_ = nt.links
+    bs = N_['Principled BSDF']; bs.inputs['Roughness'].default_value = 0.6
+    tc = N_.new('ShaderNodeTexCoord'); nz = N_.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 14; nz.inputs['Detail'].default_value = 6
+    cr_ = N_.new('ShaderNodeValToRGB'); cr_.color_ramp.elements[0].color = (*srgb('#7d6a2c'), 1); cr_.color_ramp.elements[1].color = (*srgb('#c4ad5e'), 1)
+    cr_.color_ramp.elements[0].position = 0.35; cr_.color_ramp.elements[1].position = 0.65
+    bp = N_.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.25
+    L_.new(tc.outputs['Object'], nz.inputs['Vector']); L_.new(nz.outputs['Fac'], cr_.inputs['Fac']); L_.new(cr_.outputs['Color'], bs.inputs['Base Color'])
+    L_.new(nz.outputs['Fac'], bp.inputs['Height']); L_.new(bp.outputs['Normal'], bs.inputs['Normal']); return m
+C_BONE = skin_mat()
+C_LIP = flat('g_lip', srgb('#5a0a0c'), 0.35)
+C_TOOTH = flat('g_tooth', srgb('#d9cfb0'), 0.35)
+C_WHITE = flat('g_white', srgb('#f2f0ea'), 0.3)
+C_PUP = flat('g_pupil', srgb('#0a0a0a'), 0.3)
 def _fin(ob, mat, smooth=True):
     ob.data.materials.append(mat)
     if smooth:
@@ -398,7 +407,7 @@ def _fin(ob, mat, smooth=True):
     return ob
 def cyl(name, a, b, r, mat, r2=None):
     a, b = Vector(a), Vector(b); d = b - a
-    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=r, radius2=r2 if r2 else r * 0.85, depth=d.length + r, location=(a + b) / 2)
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=r, radius2=r2 if r2 else r * 0.75, depth=d.length + r, location=(a + b) / 2)
     ob = bpy.context.active_object; ob.name = name; ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return _fin(ob, mat)
 def ball(name, c, r, mat, sc=(1, 1, 1), seg=24):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=r, location=c)
@@ -408,49 +417,57 @@ def tbox(name, c, sz, rz, mat):
     ob.scale = sz; ob.rotation_euler = (0, 0, rz); return _fin(ob, mat, False)
 X0 = 0.55
 def mx(p): return (2 * X0 - p[0], p[1], p[2])
-HIP, SHO = (X0, 1.35, 0.72), (X0, 0.45, 0.9)
-# thin spine + ribcage + pelvis
-cyl('g_spine', HIP, SHO, 0.05, C_BONE)
-for i in range(7):
-    t = 0.12 + i * 0.1; y = SHO[1] + (HIP[1] - SHO[1]) * t; z = SHO[2] + (HIP[2] - SHO[2]) * t
-    w = 0.17 - abs(i - 2) * 0.015
-    ball('g_rib%d' % i, (X0, y, z - 0.03), 0.1, C_BONE, sc=(w / 0.1, 0.18, 0.85))
-ball('g_chest', (X0, 0.62, 0.84), 0.15, C_BONE, sc=(1.0, 1.1, 0.8))
-ball('g_pelvis', (X0, HIP[1], HIP[2] - 0.02), 0.12, C_BONE, sc=(1.2, 0.8, 0.7))
-cyl('g_neck', SHO, (X0, 0.18, 0.95), 0.04, C_BONE)
-# bald egg skull, tilted up at the camera
-HC = Vector((X0, 0.05, 1.0)); R = 0.2
-ball('g_skull', HC, R, C_BONE, sc=(0.92, 0.95, 1.12), seg=32)
-ball('g_jaw', HC + Vector((0, -0.04, -0.12)), 0.15, C_BONE, sc=(1.0, 0.95, 0.75))
-# small sunken eyes with pinpoint pupils
+# low crawl: torso nearly flat, shoulders hunched, long neck thrust forward
+HIP, SHO = (X0, 1.45, 0.5), (X0, 0.6, 0.6)
+cyl('g_spine', HIP, SHO, 0.06, C_BONE, r2=0.06)
+ball('g_chest', (X0, 0.78, 0.58), 0.16, C_BONE, sc=(1.05, 1.5, 0.62))
+ball('g_belly', (X0, 1.15, 0.5), 0.12, C_BONE, sc=(0.85, 1.7, 0.5))
+ball('g_pelvis', (X0, HIP[1], HIP[2]), 0.12, C_BONE, sc=(1.15, 0.9, 0.7))
 for sx in (-1, 1):
-    e = HC + Vector((sx * 0.075, -0.165, 0.06))
-    ball('g_eye%d' % sx, e, 0.04, C_SOCK, sc=(1, 0.5, 0.8)); ball('g_pup%d' % sx, e + Vector((0, -0.018, 0)), 0.008, C_PUP, seg=8)
-# the grin: ear-to-ear arc of teeth over a dark mouth band, corners curling up
-N = 15
+    ball('g_blade%d' % sx, (X0 + sx * 0.11, 0.75, 0.69), 0.08, C_BONE, sc=(0.8, 1.3, 0.45))   # shoulder blades
+    ball('g_shld%d' % sx, (X0 + sx * 0.19, 0.62, 0.66), 0.07, C_BONE, sc=(1, 1, 0.9))
+    cyl('g_clav%d' % sx, (X0, 0.55, 0.62), (X0 + sx * 0.18, 0.6, 0.66), 0.02, C_BONE)
+for i in range(6):                                          # ribs showing on the sides
+    y = 0.7 + i * 0.07
+    for sx in (-1, 1): cyl('g_rib%d%d' % (i, sx), (X0 + sx * 0.12, y, 0.62), (X0 + sx * 0.15, y + 0.02, 0.5), 0.012, C_BONE)
+cyl('g_neck', (X0, 0.6, 0.66), (X0, 0.2, 0.74), 0.045, C_BONE, r2=0.04)
+# bald skull, slightly long at the back
+HC = Vector((X0, 0.1, 0.8)); R = 0.17
+ball('g_skull', HC + Vector((0, 0.03, 0.01)), R, C_BONE, sc=(0.95, 1.12, 1.0), seg=32)
+ball('g_brow', HC + Vector((0, -0.12, 0.06)), 0.09, C_BONE, sc=(1.6, 0.5, 0.45))
+for sx in (-1, 1): ball('g_cheek%d' % sx, HC + Vector((sx * 0.09, -0.11, -0.04)), 0.05, C_BONE, sc=(1, 0.7, 1))
+ball('g_jaw', HC + Vector((0, -0.07, -0.1)), 0.12, C_BONE, sc=(1.05, 0.95, 0.7))
+# boxy bulging eyes, pupils glancing sideways
+for sx in (-1, 1):
+    e = HC + Vector((sx * 0.06, -0.165, 0.04))
+    tbox('g_eyew%d' % sx, e, (0.065, 0.03, 0.085), 0, C_WHITE)
+    tbox('g_eyep%d' % sx, e + Vector((-0.017, -0.012, -0.005)), (0.026, 0.012, 0.042), 0, C_PUP)
+# clenched grin, gums bared ear to ear
+N = 19
 for i in range(N):
-    ang = math.radians(-70 + 140 * i / (N - 1)); k = (i - (N - 1) / 2) / ((N - 1) / 2)
-    rr = 0.178; cx = HC.x + math.sin(ang) * rr * 0.95; cy = HC.y - math.cos(ang) * rr; cz = HC.z - 0.07 + 0.06 * k * k
-    tbox('g_band%d' % i, (cx, cy + 0.006, cz), (0.034, 0.012, 0.09), -ang, C_LIP)
-    tbox('g_tu%d' % i, (cx, cy - 0.004, cz + 0.022), (0.022, 0.012, 0.036), -ang, C_TOOTH)
-    tbox('g_tl%d' % i, (cx, cy - 0.004, cz - 0.022), (0.022, 0.012, 0.034), -ang, C_TOOTH)
-# long skeletal limbs: knobby joints, splayed fingers
+    ang = math.radians(-62 + 124 * i / (N - 1)); k = (i - (N - 1) / 2) / ((N - 1) / 2)
+    rr = 0.165; cx = HC.x + math.sin(ang) * rr * 0.92; cy = HC.y - 0.035 - math.cos(ang) * rr; cz = HC.z - 0.085 + 0.045 * k * k
+    tbox('g_gum%d' % i, (cx, cy + 0.006, cz), (0.026, 0.012, 0.085), -ang, C_LIP)
+    tbox('g_tu%d' % i, (cx, cy - 0.004, cz + 0.016), (0.016, 0.01, 0.03), -ang, C_TOOTH)
+    tbox('g_tl%d' % i, (cx, cy - 0.004, cz - 0.016), (0.016, 0.01, 0.028), -ang, C_TOOTH)
 def limb(tag, pts, r):
-    for i in range(len(pts) - 1): cyl('g_%s%d' % (tag, i), pts[i], pts[i + 1], r * (1 - 0.2 * i), C_BONE)
-    for p_ in pts[1:-1]: ball('g_%sj' % tag, p_, r * 1.5, C_BONE, seg=12)
-ARM = [(X0 - 0.17, 0.48, 0.92), (X0 - 0.62, 0.32, 1.32), (X0 - 0.5, -0.32, 0.05)]
-LEG = [(X0 - 0.11, 1.35, 0.7), (X0 - 0.45, 1.05, 1.08), (X0 - 0.35, 1.8, 0.05)]
+    for i in range(len(pts) - 1): cyl('g_%s%d' % (tag, i), pts[i], pts[i + 1], r * (1 - 0.25 * i), C_BONE)
+    for p_ in pts[1:-1]: ball('g_%sj' % tag, p_, r * 1.3, C_BONE, seg=12)
+ARM = [(X0 - 0.19, 0.62, 0.64), (X0 - 0.6, 0.3, 0.42), (X0 - 0.82, -0.5, 0.03)]
+LEG = [(X0 - 0.11, 1.45, 0.48), (X0 - 0.65, 1.2, 0.4), (X0 - 0.8, 0.65, 0.03)]
 for side, f in (('L', lambda p: p), ('R', mx)):
     a_ = [f(p) for p in ARM]; l_ = [f(p) for p in LEG]
-    limb('arm' + side, a_, 0.035); limb('leg' + side, l_, 0.042)
-    h_ = a_[-1]; ball('g_palm' + side, h_, 0.05, C_BONE, sc=(1.2, 1.3, 0.5), seg=12)
-    for k in range(5):
-        dx = (-0.08 + k * 0.04) * (1 if side == 'L' else -1)
-        mid = (h_[0] + dx * 1.4, h_[1] - 0.14, 0.04); tip = (h_[0] + dx * 2.2, h_[1] - 0.27, 0.012)
-        cyl('g_f%s%da' % (side, k), h_, mid, 0.011, C_BONE); cyl('g_f%s%db' % (side, k), mid, tip, 0.009, C_BONE)
-    ft = l_[-1]; ball('g_foot' + side, (ft[0], ft[1] - 0.08, 0.03), 0.06, C_BONE, sc=(0.8, 2.0, 0.5), seg=12)
-# blocky blood on the claws only (stylised)
-bm = MB(); h_ = mx(ARM[-1]); bm.box(h_[0], h_[1] - 0.12, 0.03, 0.12, 0.1, 0.03, BLOOD); bm.build('g_blood')
+    limb('arm' + side, a_, 0.04); limb('leg' + side, l_, 0.05)
+    h_ = Vector(a_[-1]); d = (h_ - Vector(a_[-2])).normalized(); d.z = 0; d.normalize()
+    ball('g_palm' + side, h_, 0.04, C_BONE, sc=(1.1, 1.4, 0.4), seg=12)
+    side_v = Vector((-d.y, d.x, 0))
+    for k in range(4):                                     # long pointed fingers
+        o = side_v * (-0.045 + k * 0.03); mid = h_ + d * 0.12 + o * 1.4; tip = h_ + d * 0.25 + o * 1.8
+        mid.z = 0.025; tip.z = 0.008
+        cyl('g_f%s%da' % (side, k), h_ + o * 0.5, mid, 0.01, C_BONE); cyl('g_f%s%db' % (side, k), mid, tip, 0.008, C_BONE, r2=0.001)
+    ft = Vector(l_[-1]); df = (ft - Vector(l_[-2])).normalized(); df.z = 0; df.normalize()
+    cyl('g_foot' + side, ft, ft + df * 0.22 + Vector((0, 0, -0.02)), 0.03, C_BONE, r2=0.004)
+bm = MB(); h_ = mx(ARM[-1]); bm.box(h_[0], h_[1] - 0.12, 0.02, 0.12, 0.1, 0.02, BLOOD); bm.build('g_blood')
 
 # ------------------------------------------------------------ world / light / render (crushed blacks, cyan rim)
 w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
@@ -475,8 +492,8 @@ def shot(name, loc, target, lens, fstop=2.8, roll=0.0):
     scene.camera = c; os.makedirs(opts.out, exist_ok=True)
     r.filepath = os.path.join(opts.out, 'ld_' + name + '.png'); bpy.ops.render.render(write_still=True)
 
-shot('creature', (1.1, -1.6, 0.45), (0.55, 0.6, 0.8), 28, 4.0, -6)
-shot('creature_cu', (0.85, -1.15, 1.1), (0.55, 0.05, 0.95), 50, 2.8, 4)
+shot('creature', (1.35, -1.5, 0.28), (0.55, 0.45, 0.5), 26, 4.0, -4)
+shot('creature_cu', (0.95, -0.8, 0.72), (0.55, 0.1, 0.76), 50, 2.8, 3)
 shot('wide', (-0.3, -4.6, 0.7), (0.0, 2.0, 1.1), 24, 4.0, -3)
 shot('lily', (-0.6, -1.9, 1.55), (-0.88, 0.12, 1.5), 45, 2.0, 2)
 shot('nova', (1.0, 0.5, 1.6), (1.33, 2.55, 1.55), 45, 2.0, -2)
