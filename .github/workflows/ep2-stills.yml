@@ -4,7 +4,7 @@ on:
     inputs:
       script:
         description: 'script under ep2/'
-        default: 'zombie_concept.py'
+        default: 'lookdev.py'
 permissions:
   contents: write
 env:
