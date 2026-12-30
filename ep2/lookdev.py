@@ -6,7 +6,7 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ap = argparse.ArgumentParser(); ap.add_argument('--out', default='out'); ap.add_argument('--samples', type=int, default=64)
-ap.add_argument('--only', default='wide,lily,nova,zombie')
+ap.add_argument('--only', default='creature,creature_cu')
 opts = ap.parse_args(argv)
 
 for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
