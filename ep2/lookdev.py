@@ -420,22 +420,23 @@ def mx(p): return (2 * X0 - p[0], p[1], p[2])
 # low crawl: torso nearly flat, shoulders hunched, long neck thrust forward
 HIP, SHO = (X0, 1.45, 0.5), (X0, 0.6, 0.6)
 cyl('g_spine', HIP, SHO, 0.06, C_BONE, r2=0.06)
-ball('g_chest', (X0, 0.78, 0.58), 0.16, C_BONE, sc=(1.05, 1.5, 0.62))
-ball('g_belly', (X0, 1.15, 0.5), 0.12, C_BONE, sc=(0.85, 1.7, 0.5))
-ball('g_pelvis', (X0, HIP[1], HIP[2]), 0.12, C_BONE, sc=(1.15, 0.9, 0.7))
+ball('g_chest', (X0, 0.8, 0.6), 0.19, C_BONE, sc=(1.1, 1.55, 0.72))
+ball('g_waist', (X0, 1.08, 0.53), 0.13, C_BONE, sc=(0.9, 1.6, 0.62))
+ball('g_belly', (X0, 1.28, 0.5), 0.12, C_BONE, sc=(1.0, 1.3, 0.62))
+ball('g_pelvis', (X0, HIP[1], HIP[2]), 0.13, C_BONE, sc=(1.2, 0.95, 0.75))
 for sx in (-1, 1):
-    ball('g_blade%d' % sx, (X0 + sx * 0.11, 0.75, 0.69), 0.08, C_BONE, sc=(0.8, 1.3, 0.45))   # shoulder blades
-    ball('g_shld%d' % sx, (X0 + sx * 0.19, 0.62, 0.66), 0.07, C_BONE, sc=(1, 1, 0.9))
+    ball('g_blade%d' % sx, (X0 + sx * 0.11, 0.76, 0.72), 0.09, C_BONE, sc=(0.85, 1.3, 0.5))   # shoulder blades
+    ball('g_shld%d' % sx, (X0 + sx * 0.2, 0.64, 0.66), 0.075, C_BONE, sc=(1, 1.1, 0.9))
     cyl('g_clav%d' % sx, (X0, 0.55, 0.62), (X0 + sx * 0.18, 0.6, 0.66), 0.02, C_BONE)
 for i in range(6):                                          # ribs showing on the sides
     y = 0.7 + i * 0.07
-    for sx in (-1, 1): cyl('g_rib%d%d' % (i, sx), (X0 + sx * 0.12, y, 0.62), (X0 + sx * 0.15, y + 0.02, 0.5), 0.012, C_BONE)
+    for sx in (-1, 1): cyl('g_rib%d%d' % (i, sx), (X0 + sx * 0.17, y, 0.66), (X0 + sx * 0.2, y + 0.02, 0.52), 0.014, C_BONE)
 cyl('g_neck', (X0, 0.6, 0.66), (X0, 0.14, 0.73), 0.034, C_BONE, r2=0.03)
 ball('g_adam', (X0, 0.3, 0.66), 0.025, C_BONE)
 # bald skull, slightly long at the back
 HC = Vector((X0, 0.06, 0.78)); R = 0.14
 ball('g_skull', HC + Vector((0, 0.035, 0.015)), R, C_BONE, sc=(0.93, 1.18, 1.02), seg=40)
-ball('g_brow', HC + Vector((0, -0.1, 0.05)), 0.075, C_BONE, sc=(1.55, 0.5, 0.42))
+ball('g_brow', HC + Vector((0, -0.095, 0.055)), 0.07, C_BONE, sc=(1.25, 0.5, 0.4))
 for sx in (-1, 1): ball('g_cheek%d' % sx, HC + Vector((sx * 0.075, -0.09, -0.035)), 0.042, C_BONE, sc=(1, 0.75, 1.05))
 ball('g_jaw', HC + Vector((0, -0.055, -0.085)), 0.1, C_BONE, sc=(1.02, 0.95, 0.68))
 for sx in (-1, 1):                                       # boxy bulging eyes, pupils glancing to its right
@@ -462,7 +463,7 @@ ARM = [(X0 - 0.19, 0.62, 0.64), (X0 - 0.6, 0.3, 0.42), (X0 - 0.82, -0.5, 0.03)]
 LEG = [(X0 - 0.11, 1.45, 0.48), (X0 - 0.65, 1.2, 0.4), (X0 - 0.8, 0.65, 0.03)]
 for side, f in (('L', lambda p: p), ('R', mx)):
     a_ = [f(p) for p in ARM]; l_ = [f(p) for p in LEG]
-    limb('arm' + side, a_, 0.032); limb('leg' + side, l_, 0.04)
+    limb('arm' + side, a_, 0.04); limb('leg' + side, l_, 0.048)
     h_ = Vector(a_[-1]); d = (h_ - Vector(a_[-2])).normalized(); d.z = 0; d.normalize()
     ball('g_palm' + side, h_, 0.04, C_BONE, sc=(1.1, 1.4, 0.4), seg=12)
     side_v = Vector((-d.y, d.x, 0))
@@ -499,7 +500,7 @@ def shot(name, loc, target, lens, fstop=2.8, roll=0.0):
 
 shot('creature', (1.35, -1.5, 0.28), (0.55, 0.45, 0.5), 26, 4.0, -4)
 shot('creature_cu', (0.85, -0.7, 0.72), (0.55, 0.06, 0.75), 55, 2.8, 3)
-shot('creature_side', (-0.9, -0.35, 0.35), (0.6, 0.55, 0.5), 30, 4.0, 2)
+shot('creature_side', (-1.1, 0.2, 0.5), (0.55, 0.55, 0.55), 30, 4.0, 2)
 shot('wide', (-0.3, -4.6, 0.7), (0.0, 2.0, 1.1), 24, 4.0, -3)
 shot('lily', (-0.6, -1.9, 1.55), (-0.88, 0.12, 1.5), 45, 2.0, 2)
 shot('nova', (1.0, 0.5, 1.6), (1.33, 2.55, 1.55), 45, 2.0, -2)
