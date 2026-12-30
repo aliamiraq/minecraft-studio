@@ -1,0 +1,39 @@
+name: EP2 concept stills
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'script under ep2/'
+        default: 'zombie_concept.py'
+permissions:
+  contents: write
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 > /dev/null
+      - name: Render
+        run: |
+          set -o pipefail
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P ep2/${{ github.event.inputs.script }} -- --out out 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 200
+      - name: Commit
+        run: |
+          mkdir -p renders/ep2/concept && cp out/*.png renders/ep2/concept/
+          git config user.name "studio-bot"; git config user.email "studio-bot@users.noreply.github.com"
+          git add renders/ep2/concept && git commit -m "EP2 concept stills [skip ci]" && git pull --rebase && git push
