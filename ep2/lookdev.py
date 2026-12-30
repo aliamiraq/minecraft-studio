@@ -390,59 +390,52 @@ C_SKIN = mat_tex('c_skin', tex_noise(srgb('#d9cfae'), 0.1, 41, dark=srgb('#a89a7
 C_RIB = flat('c_rib', srgb('#a3956c'), 0.5)
 C_EYE = flat('c_eye', srgb('#f1efe6'), 0.15, emit=0.4)
 C_GUM = flat('c_gum', srgb('#6e0a0e'), 0.2)
-def joint(name, loc, parent, rot):
-    return empty(name, loc, parent, rot)
-def seg(name, parent, length, th, mat, extra=None):
-    m = MB(); m.box(0, 0, -length / 2, th, th, length, mat)
-    if extra: extra(m)
-    return m.build(name, parent)
-CX, CY = 0.55, 1.0
-cr = empty('crawler', (CX, CY, 0), rot=(0, 0, 192))
-hip = joint('c_hip', (0, -0.55, 0.62), cr, (0, 0, 0))
-spine = joint('c_spine', (0, 0, 0), hip, (-72, 0, 0))           # torso leaning forward, almost horizontal
-def ribs(m):
-    for i in range(5): m.box(0, 0.1, -0.12 - i * 0.12, 0.26, 0.01, 0.025, C_RIB)
-    m.box(0, 0.095, -0.72, 0.06, 0.01, 0.5, C_RIB)
-seg('c_torso', spine, 0.95, 0.3, C_SKIN, ribs)
-neck = joint('c_neck', (0, 0, -0.95), spine, (95, 0, 8))
-seg('c_neckm', neck, 0.22, 0.12, C_SKIN)
-head = joint('c_head', (0, 0, -0.22), neck, (-28, 0, 0))
-hm = MB(); hm.box(0, 0.0, -0.2, 0.42, 0.42, 0.42, C_SKIN)
-# blank white eyes, nose holes, jaw torn open ~4x
-for sx in (-1, 1): hm.box(sx * 0.1, 0.212, -0.09, 0.09, 0.01, 0.06, C_EYE)
-hm.box(0, 0.212, -0.16, 0.05, 0.01, 0.03, HOLE)
-hm.box(0, 0.212, -0.33, 0.3, 0.012, 0.18, HOLE)
-for i in range(5):
-    hm.box(-0.12 + i * 0.06, 0.215, -0.245, 0.03, 0.012, 0.035, BONE); hm.box(-0.12 + i * 0.06, 0.215, -0.415, 0.03, 0.012, 0.03, BONE)
-hm.box(0, 0.214, -0.33, 0.32, 0.008, 0.02, C_GUM); hm.box(-0.15, 0.214, -0.33, 0.02, 0.008, 0.18, C_GUM); hm.box(0.15, 0.214, -0.33, 0.02, 0.008, 0.18, C_GUM)
-jaw = MB(); jaw.box(0, 0.06, -0.08, 0.34, 0.28, 0.12, C_SKIN); jaw.box(0, 0.2, -0.02, 0.3, 0.01, 0.06, C_GUM)
-for i in range(5): jaw.box(-0.12 + i * 0.06, 0.205, 0.02, 0.03, 0.01, 0.03, BONE)
-hm.build('c_headm', head)
-jw = joint('c_jaw', (0, 0, -0.42), head, (28, 0, 0)); jaw.build('c_jawm', jw)
-for i in range(3): hm.box(0, 0, 0, 0.001, 0.001, 0.001, C_SKIN)
-# drool of blood from the jaw
-dm = MB()
-for i in range(4): dm.box(0.03 * (i % 2), 0.22, -0.18 - i * 0.07, 0.04, 0.04, 0.05, BLOOD)
-dm.build('c_drool', jw)
-# arms ~3x long: shoulder -> long upper -> elbow -> long forearm -> claw hand, planted on the ground ahead
-for sx in (-1, 1):
-    sh = joint('c_sh%d' % sx, (sx * 0.2, 0, -0.85), spine, (-30, sx * 35, sx * 25))
-    seg('c_up%d' % sx, sh, 0.85, 0.1, C_SKIN)
-    el = joint('c_el%d' % sx, (0, 0, -0.85), sh, (60, 0, -sx * 20))
-    seg('c_fo%d' % sx, el, 0.85, 0.09, C_SKIN)
-    hd_ = joint('c_hd%d' % sx, (0, 0, -0.85), el, (40, 0, 0))
-    fm = MB(); fm.box(0, 0, -0.06, 0.14, 0.06, 0.12, C_SKIN)
-    for k in range(4): fm.box(-0.05 + k * 0.033, 0, -0.22, 0.022, 0.022, 0.22, C_SKIN)
-    fm.box(0, 0.035, -0.1, 0.1, 0.01, 0.06, BLOOD)
-    fm.build('c_handm%d' % sx, hd_)
-# legs folded like a sprinter, knees up
-for sx in (-1, 1):
-    th = joint('c_th%d' % sx, (sx * 0.13, 0, 0), hip, (-120, 0, sx * 12))
-    seg('c_thm%d' % sx, th, 0.75, 0.12, C_SKIN)
-    kn = joint('c_kn%d' % sx, (0, 0, -0.75), th, (135, 0, 0))
-    seg('c_shm%d' % sx, kn, 0.7, 0.1, C_SKIN)
-    ft = joint('c_ft%d' % sx, (0, 0, -0.7), kn, (-60, 0, 0))
-    m = MB(); m.box(0, 0.08, -0.03, 0.1, 0.24, 0.05, C_SKIN); m.build('c_ftm%d' % sx, ft)
+def bone(name, a, b, th, mat, tw=None):
+    a, b = Vector(a), Vector(b); d = b - a
+    m = MB(); m.box(0, 0, 0, tw or th, th, d.length + th * 0.5, mat); ob = m.build(name)
+    ob.location = (a + b) / 2; ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return ob
+X0 = 0.55
+def mx(p): return (2 * X0 - p[0], p[1], p[2])
+HIP, SHO = (X0, 1.35, 0.78), (X0, 0.42, 0.98)
+bone('c_torso', HIP, SHO, 0.24, C_SKIN, tw=0.32)
+rb_ = MB()
+for i in range(5):                                         # ribs + spine ridge on top/back
+    y = 0.55 + i * 0.15; z = 0.98 - (y - 0.42) / 0.93 * 0.2
+    rb_.box(X0, y, z + 0.125, 0.34, 0.03, 0.02, C_RIB); rb_.box(X0, y, z - 0.125, 0.3, 0.03, 0.02, C_RIB)
+for i in range(8): rb_.box(X0, 0.45 + i * 0.12, 1.11 - i * 0.027, 0.05, 0.05, 0.04, C_RIB)
+rb_.build('c_ribs')
+bone('c_neck', SHO, (X0, 0.2, 0.95), 0.12, C_SKIN)
+hm = MB(); HC = (X0, 0.05, 0.98); fy = HC[1] - 0.212
+hm.box(HC[0], HC[1], HC[2], 0.42, 0.42, 0.42, C_SKIN)
+for sx in (-1, 1): hm.box(X0 + sx * 0.1, fy, HC[2] + 0.1, 0.09, 0.012, 0.06, C_EYE)
+hm.box(X0, fy, HC[2] + 0.03, 0.05, 0.012, 0.03, HOLE)
+hm.box(X0, fy, HC[2] - 0.17, 0.3, 0.012, 0.16, HOLE)                    # mouth torn open past the jaw line
+for i in range(5): hm.box(X0 - 0.12 + i * 0.06, fy - 0.003, HC[2] - 0.105, 0.03, 0.012, 0.035, BONE)
+for sx in (-1, 1): hm.box(X0 + sx * 0.155, fy - 0.002, HC[2] - 0.17, 0.02, 0.012, 0.17, C_GUM)
+hm.box(X0, fy - 0.002, HC[2] - 0.09, 0.3, 0.012, 0.02, C_GUM)
+# hanging jaw, dropped ~4x
+hm.box(X0, HC[1] - 0.05, HC[2] - 0.42, 0.34, 0.3, 0.1, C_SKIN)
+hm.box(X0, fy + 0.01, HC[2] - 0.3, 0.3, 0.012, 0.16, HOLE)
+for sx in (-1, 1): hm.box(X0 + sx * 0.155, fy + 0.008, HC[2] - 0.31, 0.02, 0.012, 0.2, C_GUM)
+for i in range(5): hm.box(X0 - 0.12 + i * 0.06, fy - 0.0, HC[2] - 0.37, 0.03, 0.012, 0.03, BONE)
+for i in range(5): hm.box(X0 + 0.03 * (i % 2), fy - 0.01, HC[2] - 0.5 - i * 0.07, 0.04, 0.04, 0.05, BLOOD)
+hm.build('c_head')
+def limb(tag, pts, th):
+    for i in range(len(pts) - 1): bone('c_%s%d' % (tag, i), pts[i], pts[i + 1], th, C_SKIN)
+    for p_ in pts[1:-1]:
+        j = MB(); j.box(*p_, th * 1.35, th * 1.35, th * 1.35, C_SKIN); j.build('c_%sj' % tag)
+ARM = [(X0 - 0.2, 0.45, 1.0), (X0 - 0.62, 0.3, 1.38), (X0 - 0.5, -0.35, 0.05)]
+LEG = [(X0 - 0.12, 1.35, 0.76), (X0 - 0.45, 1.05, 1.12), (X0 - 0.35, 1.8, 0.05)]
+for side, f in (('L', lambda p: p), ('R', mx)):
+    a_ = [f(p) for p in ARM]; l_ = [f(p) for p in LEG]
+    limb('arm' + side, a_, 0.09); limb('leg' + side, l_, 0.11)
+    h_ = a_[-1]
+    for k in range(4):                                     # long claw fingers splayed forward
+        dx = (-0.06 + k * 0.04)
+        bone('c_f%s%d' % (side, k), h_, (h_[0] + dx * 2.2, h_[1] - 0.24, 0.02), 0.025, C_SKIN)
+    if side == 'R':
+        bm = MB(); bm.box(h_[0], h_[1] - 0.05, 0.05, 0.12, 0.08, 0.04, BLOOD); bm.build('c_bloodhand')
+    ft = l_[-1]; fm_ = MB(); fm_.box(ft[0], ft[1] - 0.1, 0.03, 0.1, 0.26, 0.05, C_SKIN); fm_.build('c_foot' + side)
 
 # ------------------------------------------------------------ world / light / render (crushed blacks, cyan rim)
 w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
@@ -467,8 +460,8 @@ def shot(name, loc, target, lens, fstop=2.8, roll=0.0):
     scene.camera = c; os.makedirs(opts.out, exist_ok=True)
     r.filepath = os.path.join(opts.out, 'ld_' + name + '.png'); bpy.ops.render.render(write_still=True)
 
-shot('creature', (0.95, -1.2, 0.55), (0.55, 0.6, 0.85), 30, 2.8, -6)
-shot('creature_cu', (0.75, -0.6, 0.95), (0.6, 0.35, 1.05), 50, 2.0, 4)
+shot('creature', (1.1, -1.6, 0.45), (0.55, 0.6, 0.8), 28, 4.0, -6)
+shot('creature_cu', (0.8, -0.85, 1.05), (0.55, 0.0, 0.85), 50, 2.8, 4)
 shot('wide', (-0.3, -4.6, 0.7), (0.0, 2.0, 1.1), 24, 4.0, -3)
 shot('lily', (-0.6, -1.9, 1.55), (-0.88, 0.12, 1.5), 45, 2.0, 2)
 shot('nova', (1.0, 0.5, 1.6), (1.33, 2.55, 1.55), 45, 2.0, -2)
