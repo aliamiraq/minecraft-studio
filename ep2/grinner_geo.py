@@ -173,7 +173,7 @@ def build(seed=6, blood=True):
            S, n=8, jit=0.05)
     # ---------------- rib cage (spine2, 0 -> 0.42)
     M.loft('spine2', [(-0.01, 0, 0.0, 0.125, 0.08), (0.08, 0, -0.008, 0.15, 0.1), (0.18, 0, -0.012, 0.158, 0.105), (0.28, 0, -0.005, 0.152, 0.098),
-                      (0.35, 0, 0.005, 0.135, 0.085), (0.4, 0, 0.01, 0.1, 0.065), (0.43, 0, 0.0, 0.055, 0.048)], S, n=10, jit=0.04, cap1=S)
+                      (0.35, 0, 0.005, 0.125, 0.082), (0.4, 0, 0.01, 0.088, 0.062), (0.43, 0, 0.0, 0.05, 0.045)], S, n=10, jit=0.04, cap1=S)
     # ribs: thin raised bars wrapping from the spine round the sides to the sternum, sloping down to the front
     for i in range(7):
         z0 = 0.33 - i * 0.045
@@ -193,7 +193,7 @@ def build(seed=6, blood=True):
     for sx in (-1, 1):
         M.tube('spine2', [(sx * 0.02, -0.075, 0.415), (sx * 0.09, -0.08, 0.42), (sx * 0.17, -0.04, 0.395)], [0.016, 0.015, 0.018], S, n=4)
         M.knob('spine2', (sx * 0.095, 0.085, 0.3), 0.06, S, sc=(1.1, 0.45, 1.3))           # shoulder blade
-        M.knob('spine2', (sx * 0.18, 0.01, 0.37), 0.05, S, sc=(1.0, 1.0, 0.8))             # shoulder knob
+        M.knob('spine2', (sx * 0.16, 0.01, 0.37), 0.036, S, sc=(1.0, 1.0, 0.8))            # small bony shoulder
     for i in range(9):   # vertebrae along the back (spine2)
         z = 0.42 - i * 0.05
         M.box('spine2', (0, 0.09 + 0.012 * math.sin(i * 0.5), z), (0.028, 0.035, 0.03), S, rot=(r.uniform(-8, 8), 0, r.uniform(-6, 6)))
@@ -325,10 +325,10 @@ POSES = {
         'thL': (-58, 0, -6), 'knL': (62, 0, 0), 'anL': (-30, 0, 0), 'thR': (-48, 0, 8), 'knR': (54, 0, 0), 'anR': (-34, 0, 0),
     },
     # low fast crawl on all fours, back high, head low and forward looking up, elbows out
-    'crawl': {
-        'hips': (72, 0, 0), 'spine1': (8, 0, 0), 'spine2': (10, 0, 0), 'neck': (-34, 0, 0), 'head': (-74, 0, 10), 'jaw': (44, 0, 0),
-        'shL': (-150, 0, 40), 'elL': (115, 0, 0), 'wrL': (-55, 0, 0), 'shR': (-150, 0, -40), 'elR': (115, 0, 0), 'wrR': (-55, 0, 0),
-        'thL': (-118, 0, 30), 'knL': (125, 0, 0), 'anL': (-70, 0, 0), 'thR': (-118, 0, -30), 'knR': (125, 0, 0), 'anR': (-70, 0, 0),
+    'crawl': {   # spider crawl (ref motion): torso low near the floor, long arms planted far forward, knees bent high
+        'hips': (79, 0, 0), 'spine1': (2, 0, 0), 'spine2': (-4, 0, 0), 'neck': (-38, 0, 0), 'head': (-62, 0, 10), 'jaw': (44, 0, 0),
+        'shL': (-176, 0, 23), 'elL': (84, 0, 0), 'wrL': (-48, 0, 0), 'shR': (-176, 0, -23), 'elR': (84, 0, 0), 'wrR': (-48, 0, 0),
+        'thL': (-204, 0, 25), 'knL': (147, 0, 0), 'anL': (16, 0, 0), 'thR': (-204, 0, -25), 'knR': (147, 0, 0), 'anR': (16, 0, 0),
     },
 }
 

@@ -378,7 +378,7 @@ LEAF = mat_tex('leaf', tex_noise(srgb('#2f6a1e'), 0.3, 34, dark=srgb('#173a10'),
 STONE = mat_tex('stone', tex_noise(srgb('#77777a'), 0.25, 35, dark=srgb('#4a4a4d'), dark_p=0.25), rough=0.8, bump=0.5)
 IRON = flat('iron', srgb('#5a5a60'), 0.4, metallic=0.8)
 HANDLE_M = flat('handle_m', srgb('#a8a8b0'), 0.28, metallic=0.75)   # lever reads against the planks
-GLASS = flat('glass', (0.55, 0.7, 0.9), 0.05, alpha=0.06)
+GLASS = flat('glass', (0.55, 0.7, 0.9), 0.0, alpha=0.025, spec=0.15)
 WAX = flat('wax', srgb('#efe6cf'), 0.45)
 FLAME = flat('flame', (1.0, 0.62, 0.22), 0.5, emit=60)
 BOOKC = flat('book', srgb('#6a1d1d'), 0.6); PAGE = flat('page', srgb('#e8dfc6'), 0.8)
@@ -463,7 +463,7 @@ def build_set():
     mb.build('cabin')
     # window glass + rain drops on glass
     g = MB(); g.box(1, 4.04, 1.5, 2.0, 0.02, 1.0, GLASS); g.build('glass')
-    dr = MB(); dm = flat('glassdrop', (0.7, 0.82, 1.0), 0.05, emit=0.4)
+    dr = MB(); dm = flat('glassdrop', (0.7, 0.82, 1.0), 0.05, emit=0.15)
     for i in range(70):
         x = rr.uniform(0.05, 1.95); z = rr.uniform(1.03, 1.97)
         dr.box(x, 4.025, z, 0.012, 0.006, rr.uniform(0.015, 0.06), dm)
@@ -664,8 +664,8 @@ def g_skin_mat():
     tc = N_.new('ShaderNodeTexCoord')
     n1 = N_.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 9.0; n1.inputs['Detail'].default_value = 8.0; n1.inputs['Roughness'].default_value = 0.62
     r1 = N_.new('ShaderNodeValToRGB'); e = r1.color_ramp.elements
-    e[0].position, e[0].color = 0.32, (*srgb('#1f2610'), 1); e[1].position, e[1].color = 0.74, (*srgb('#5e6b33'), 1)
-    mid = e.new(0.52); mid.color = (*srgb('#3b4720'), 1)
+    e[0].position, e[0].color = 0.32, (*srgb('#1f2610'), 1); e[1].position, e[1].color = 0.74, (*srgb('#6f7536'), 1)
+    mid = e.new(0.52); mid.color = (*srgb('#474d22'), 1)
     L_.new(tc.outputs['Object'], n1.inputs['Vector']); L_.new(n1.outputs['Fac'], r1.inputs['Fac'])
     # grime: big blotches of brown-black dirt
     n2 = N_.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 3.2; n2.inputs['Detail'].default_value = 4.0
@@ -742,7 +742,8 @@ class Grinner:
             for nm in names: me.materials.append(mats[nm])
             me.polygons.foreach_set('material_index', [names.index(nm) for nm in P['m']])
             bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
-            for pl in me.polygons: pl.use_smooth = False
+            skin_i = names.index('skin') if 'skin' in names else -1
+            for pl in me.polygons: pl.use_smooth = (pl.material_index == skin_i)
             ob = bpy.data.objects.new(name + '_' + jn + '_mesh', me); scene.collection.objects.link(ob)
             ob.parent = self.J[jn]; self.meshes.append(ob)
     def set_pose(self, root_loc, root_rot, pose):
@@ -785,7 +786,7 @@ def lily_dir_s(t):   # smoothed drag direction (no snapping on holds)
         _ld_cache[k] = acc.normalized()
     return _ld_cache[k]
 
-G_PATH = Tr([(DROP, (4.3, 0.5)), (DROP + 0.5, (2.0, 0.62), 's'), (9.2, (1.1, 1.85), 's'), (9.8, (0.45, 2.42))])
+G_PATH = Tr([(DROP, (4.3, 0.5)), (DROP + 0.12, (4.0, 0.5), 'i'), (DROP + 0.5, (2.0, 0.62), 's'), (9.2, (1.1, 1.85), 's'), (9.8, (0.45, 2.42))])
 G_HEAD = Tr([(DROP, -90.0), (DROP + 0.5, -95.0), (8.75, -143.0), (9.6, -125.0), (9.8, -125.0)])
 G_STRIDE = 0.75
 
@@ -831,7 +832,7 @@ def g_xy(t):
 
 CEIL_Z = 2.98
 WIN_HEAD = Tr([(3.5, (0.78, 4.24, 1.05)), (3.85, (0.75, 4.2, 1.72), 'o'), (4.4, (0.73, 4.19, 1.74)), (5.0, (0.71, 4.185, 1.72))])
-WIN_HAND = Tr([(3.5, (1.25, 4.3, 1.2)), (3.78, (1.25, 4.3, 1.2), 'o'), (3.92, (1.25, 4.075, 1.78)), (4.15, (1.26, 4.075, 1.77), 's'), (5.0, (1.3, 4.075, 1.2))])
+WIN_HAND = Tr([(3.5, (1.16, 4.3, 1.2)), (3.78, (1.16, 4.3, 1.2), 'o'), (3.92, (1.16, 4.075, 1.8)), (4.15, (1.17, 4.075, 1.79), 's'), (5.0, (1.2, 4.075, 1.25))])
 _ik_warm = {}
 
 def _g_state_raw(t):
@@ -873,6 +874,13 @@ def _g_state_raw(t):
         if 9.8 <= t < 9.9: pose = GG.pose_add(pose, {'spine2': (14 * (1 - (t - 9.8) / 0.1), 0, 0)})
         rot = (0.0, 0.0, hd)
         loc = g_ground(pose, xy, rot, 0.02 * abs(math.sin(g_phase_at(t))) * amp)
+        if t < DROP + 0.32:   # ref beat: it PEEKS in at head height as the door flies open, then drops into the spider crawl
+            pk = GG.pose_add(GG.POSES['window'], {'head': (tw[0] - 10, tw[1], tw[2] + 18), 'jaw': (14, 0, 0), 'shL': (-40, 0, 0), 'elL': (30, 0, 0)})
+            prot = (0.0, 0.0, -90.0)
+            Wp = GG.fk(pk, (0, 0, 0), prot); hcp = GG.point(Wp, 'head_c')
+            ploc = (3.3 - hcp[0], 0.42 - hcp[1], 1.62 - hcp[2])
+            u = smooth((t - DROP - 0.1) / 0.22)
+            pose = GG.pose_lerp(pk, pose, u); loc = tuple(a + (b - a) * u for a, b in zip(ploc, loc)); rot = prot
         if 9.8 <= t:
             W = GG.fk(pose, loc, rot)
             f = LILY_FEET(t); ank = (f[0], f[1], 0.16)
@@ -983,6 +991,7 @@ def build_cast():
     # ---- NOVA: reading (sitting) -> eyes to the window -> jolt -> prone under the table -> gone in the morning
     PT = Tr([(0, (70, 0, 12)), (1.3, (70, 0, 12)), (1.6, (84, 0, 26)), (1.8, (88, 0, 18)), (2.15, (84, 0, -14)), (2.5, (70, 0, 12)), (22, (70, 0, 12))])   # page turn
     def nloc(t):
+        if t < 1.0: return PARK      # the hook is a flash-forward: the book alone on the table
         if t < 9.8: return NOVA_SIT if t < DROP + 0.15 else mix(NOVA_SIT, (NOVA_SIT[0], NOVA_SIT[1], -0.12), smooth((t - DROP - 0.15) / 0.2))
         if t < MORNING: return NOVA_PRONE
         return PARK
@@ -1120,18 +1129,18 @@ def blood_fx(cast):
     px = 0.018
     for (gx, gz) in [(x, z) for x in range(-2, 3) for z in range(-2, 3) if abs(x) + abs(z) < 4] + [(f, 3 + k) for f in (-2, -1, 0, 1) for k in range(2 + (f in (-1, 0)))] + [(3, 0), (3, 1)]:
         hp.box(gx * px, 0, gz * px, px * 1.02, 0.003, px * 1.02, BLOOD if rb.random() < 0.7 else BLOOD_DK)
-    hand_ob = hp.build('glass_hand', loc=(1.25, 4.054, 1.77))
+    hand_ob = hp.build('glass_hand', loc=(1.16, 4.054, 1.79))
     hide_when(hand_ob, lambda t: t >= 3.92)
     sm = MB()
     for i in range(14):
         for gx in range(-2, 3):
             if rb.random() < 0.82: sm.box(gx * px + rb.uniform(-0.002, 0.002), 0, -i * px * 1.0, px, 0.003, px * rb.uniform(0.9, 1.6), BLOOD if rb.random() < 0.6 else BLOOD_DK)
-    smear = sm.build('glass_smear', loc=(1.27, 4.0535, 1.74))
+    smear = sm.build('glass_smear', loc=(1.18, 4.0535, 1.76))
     hide_when(smear, lambda t: t >= 4.16)
     bake(smear, 'scale', 2, lambda t: clamp((t - 4.16) / 0.84) * 2.2 if t < 5.0 else 2.2)
     for i in range(5):   # drips running down from the smear
         dob = cube_ob('glass_drip%d' % i, (0.012, 0.003, 0.03), BLOOD)
-        x = 1.23 + i * 0.02; t_ = 4.4 + i * 0.1
+        x = 1.13 + i * 0.02; t_ = 4.4 + i * 0.1
         bake_vec(dob, 'location', lambda t, x=x, t_=t_: (x, 4.053, 1.5 - 0.35 * clamp((t - t_) / 1.2)) if t >= t_ else PARK)
     # --- DROP: the burst of blood cubes sprays across the door wall (Lily is hit off-screen, frame left)
     cube_burst('spray', DROP + 0.12, (2.25, 1.75, 1.35), 70, (1.0, -0.35, 0.05), 0.28, 6.5, 81, [(0, 2.99, 1), (2, 0.0, -1), (1, 0.03, -1)])
@@ -1216,7 +1225,7 @@ def lights_world():
     bake(rim.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else 160.0, 'CONSTANT')
     # 3: candle spill from inside onto the grinner's face at the glass (+ the moon behind it gives the rim)
     zf = light('g_face', 'POINT', (0.85, 3.62, 1.62), 0, (1.0, 0.72, 0.45), 0.2)
-    bake(zf.data, 'energy', 0, lambda t: 38.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
+    bake(zf.data, 'energy', 0, lambda t: 70.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
     zr = light('g_winrim', 'POINT', (0.2, 4.75, 2.05), 0, (0.45, 0.75, 1.0), 0.1)
     bake(zr.data, 'energy', 0, lambda t: 30.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
     # 5b: rim light on the door lever so the turning handle reads
@@ -1303,8 +1312,8 @@ SHOTS = [
          lens=(21, 22), roll=0, shake=0.003, still=2.0, fill=(80.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 3 window: rain behind the glass, two glowing eyes slide in (the muntin splits them)
     # 3 window: the grinner rises into the rainy glass, grin pressed on it, its palm slaps the pane and smears blood down
-    dict(n='03_window', t0=3.5, t1=5.0, cam=L2((1.02, 2.85, 1.66), (0.98, 3.05, 1.68)), tgt=L2((1.0, 4.1, 1.6), (0.98, 4.1, 1.64)),
-         lens=(24, 28), roll=2, shake=0.003, still=4.5, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    dict(n='03_window', t0=3.5, t1=5.0, cam=L2((0.95, 3.15, 1.7), (0.93, 3.32, 1.72)), tgt=L2((0.94, 4.1, 1.66), (0.92, 4.1, 1.68)),
+         lens=(20, 23), roll=2, shake=0.003, still=4.5, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 4 slow push on Nova's face, eyes slide to the window, the cat wakes behind her (ears up)
     dict(n='04_nova_push', t0=5.0, t1=6.5, cam=L2((-0.78, 0.72, 1.62), (-0.36, 0.86, 1.6), 'l'), tgt=L2((0.76, 1.3, 1.45), (0.76, 1.3, 1.48)),
          lens=(32, 36), roll=0, shake=0.002, still=6.0, fill=(26.0, (0.55, 0.65, 1.0)), fstop=2.8),
@@ -1448,7 +1457,7 @@ def grinner_rim():
         cam = Vector(s_['cam'](u, t)); c = g_pt(t, 'chest'); d = c - cam; d.z = 0
         d = d.normalized() if d.length > 1e-3 else Vector((0, 1, 0))
         p = c + d * 0.85 + Vector((0, 0, 0.65)); p.x = clamp(p.x, -2.85, 4.5); p.y = clamp(p.y, -2.85, 3.9); p.z = min(p.z, 2.8)
-        cache[t] = (tuple(p), 35.0); return cache[t]
+        cache[t] = (tuple(p), 50.0); return cache[t]
     bake_vec(rl, 'location', lambda t: st(t)[0], interp='CONSTANT')
     bake(rl.data, 'energy', 0, lambda t: st(t)[1], 'CONSTANT')
 
@@ -1491,7 +1500,7 @@ def lookdev_main():
     shoot(4, 'crawl', Vector((1.3, -2.6, 0.75)), Vector((0.0, -0.35, 0.45)), 28, 5.6, 40)
 
 # ------------------------------------------------------------ main
-EXTRA_STILLS = [(0.1, '01_hook_splat'), (7.6, '05b_cat_hang'), (9.98, '07c_drag'), (12.95, '08b_exit'), (21.95, '11_end')]
+EXTRA_STILLS = [(0.0667, '01_hook_splat'), (8.07, '06_peek'), (7.6, '05b_cat_hang'), (9.98, '07c_drag'), (12.95, '08b_exit'), (21.95, '11_end')]
 def main():
     if opts.mode == 'lookdev':
         lookdev_main(); return
