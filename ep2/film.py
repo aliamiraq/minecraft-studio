@@ -577,7 +577,7 @@ class Cat:
         b.box(0, -0.05, 0.24, 0.26, 0.5, 0.22, fur)
         for y in (-0.2, -0.05, 0.1): b.box(0, y, 0.355, 0.262, 0.05, 0.012, stripe)
         b.box(0, 0.05, 0.15, 0.2, 0.3, 0.04, white)
-        for x, y in ((-0.08, -0.22), (0.08, -0.22), (-0.08, 0.14)): b.box(x, y, 0.07, 0.08, 0.08, 0.14, fur)
+        for x, y in ((-0.08, -0.22), (0.08, -0.22)): b.box(x, y, 0.07, 0.08, 0.08, 0.14, fur)
         b.build('cat_body', root)
         # front-right paw on its own pivot (hangs on the lever, licked on the roof) + blocky blood on it
         self.paw = empty('cat_paw', (0.08, 0.14, 0.14), root)
@@ -586,6 +586,8 @@ class Cat:
         for (x, y, z) in ((0.0, 0.03, -0.12), (0.025, 0.035, -0.1), (-0.02, 0.03, -0.135), (0.01, 0.04, -0.08), (0.03, 0.0, -0.14), (-0.03, 0.02, -0.06)):
             pb.box(x, y + 0.012, z, 0.03, 0.03, 0.03, BLOOD if rb.random() < 0.6 else BLOOD_DK)
         self.pawblood = pb.build('cat_pawblood', self.paw)
+        self.paw2 = empty('cat_paw2', (-0.08, 0.14, 0.14), root)
+        pw2 = MB(); pw2.box(0, 0, -0.07, 0.08, 0.08, 0.14, fur); pw2.box(0, 0.005, -0.13, 0.084, 0.084, 0.03, white); pw2.build('cat_paw2mesh', self.paw2)
         head = empty('cat_head', (0, 0.24, 0.32), root)
         h = MB()
         h.box(0, 0.06, 0.06, 0.26, 0.2, 0.2, fur)
@@ -599,7 +601,7 @@ class Cat:
         h.build('cat_headmesh', head)
         tg = MB(); tg.box(0, 0.175, -0.012, 0.04, 0.04, 0.012, flat('cat_tongue', srgb('#e0607a'), 0.35)); self.tongue = tg.build('cat_tongue', head)
         rs = MB(); rm = flat('cat_red', (1.0, 0.06, 0.03), 0.3, emit=25.0)
-        for x in (-0.065, 0.065): rs.box(x, 0.1745, 0.08, 0.008, 0.004, 0.034, rm)
+        for x in (-0.065, 0.065): rs.box(x, 0.1745, 0.08, 0.012, 0.004, 0.04, rm)
         self.redslit = rs.build('cat_redslit', head)
         bb = MB()
         for (x, z) in ((0.03, 0.0), (-0.02, -0.005), (0.0, 0.01)): bb.box(x, 0.168, z, 0.02, 0.008, 0.016, BLOOD)
@@ -612,7 +614,7 @@ class Cat:
         t.build('cat_tailmesh', tail)
         self.root, self.head, self.tail = root, head, tail
     def animate(self):
-        CR = Vector((CRATE_P[0], CRATE_P[1], 0.8)); HANG = Vector((2.9, 0.72, 0.86))
+        CR = Vector((CRATE_P[0], CRATE_P[1], 0.8)); HANG = Vector((3.0, 0.78, 0.69))
         J0, J1, PULL0, PULL1 = 7.22, 7.46, 7.5, 7.82
         def loc(t):
             if t < J0: return tuple(CR)
@@ -637,8 +639,10 @@ class Cat:
         bake(self.head, 'rotation_euler', 2, lambda t: math.radians(yaw(t)))
         bake(self.head, 'rotation_euler', 1, lambda t: math.radians(roll(t)))
         # paw: reaches up for the lever on the leap, licked on the roof
-        paw = Tr([(0, 0), (J0, 0, 'o'), (J1, 150), (DROP, 150, 'c'), (17.0, 118), (18.2, 118, 'o'), (18.45, 0), (22, 0)])
+        paw = Tr([(0, 0), (J0, 0, 'o'), (J1, 88), (DROP, 88, 'c'), (17.0, 118), (18.2, 118, 'o'), (18.45, 0), (22, 0)])
         bake(self.paw, 'rotation_euler', 0, lambda t: math.radians(paw(t) + (4 * math.sin((t - 17) * 20) if 17 <= t < 18.2 else 0)))
+        paw2 = Tr([(0, 0), (J0, 0, 'o'), (J1, 92), (DROP, 92, 'c'), (17.0, 0), (22, 0)])
+        bake(self.paw2, 'rotation_euler', 0, lambda t: math.radians(paw2(t)))
         bake(self.paw, 'rotation_euler', 2, lambda t: math.radians(-25 if 17.0 <= t < 18.45 else 0))
         hide_when(self.pawblood, lambda t: t >= 17.0)
         hide_when(self.mouthblood, lambda t: t >= 17.0)
@@ -649,7 +653,7 @@ class Cat:
         bake(self.tail, 'rotation_euler', 2, lambda t: math.radians(20 * math.sin(t * (1.2 if t < 5.2 else 3.5)) + flick(t)))
         bake(self.tail, 'rotation_euler', 0, lambda t: math.radians((-10 + 25 * (math.exp(-((t - 1.85) / 0.15) ** 2) + math.exp(-((t - 2.95) / 0.15) ** 2))) if t < 5.2 else 30))
         hide_when(self.lids, lambda t: t < 5.25)
-        glint = Tr([(0, 2.2), (5.2, 2.2, 'o'), (5.45, 9), (6.2, 3), (17, 3), (18.25, 3, 'o'), (18.45, 40), (19.2, 8), (22, 8)])
+        glint = Tr([(0, 2.2), (5.2, 2.2, 'o'), (5.45, 9), (6.2, 3), (17, 3), (18.25, 3, 'o'), (18.45, 16), (19.2, 6), (22, 6)])
         bake_emission(self.eye, glint)
 
 # ------------------------------------------------------------ GRINNER v6 (ep2/grinner_geo.py on a joint-empty rig)
@@ -826,8 +830,8 @@ def g_xy(t):
     return xy, unwrap(hd_of((-d.x, -d.y)), -125.0)
 
 CEIL_Z = 2.98
-WIN_HEAD = Tr([(3.5, (0.62, 4.24, 1.05)), (3.85, (0.58, 4.2, 1.72), 'o'), (4.4, (0.55, 4.19, 1.74)), (5.0, (0.53, 4.185, 1.72))])
-WIN_HAND = Tr([(3.5, (1.45, 4.3, 1.2)), (3.78, (1.45, 4.3, 1.2), 'o'), (3.92, (1.45, 4.075, 1.78)), (4.15, (1.46, 4.075, 1.77), 's'), (5.0, (1.5, 4.075, 1.2))])
+WIN_HEAD = Tr([(3.5, (0.78, 4.24, 1.05)), (3.85, (0.75, 4.2, 1.72), 'o'), (4.4, (0.73, 4.19, 1.74)), (5.0, (0.71, 4.185, 1.72))])
+WIN_HAND = Tr([(3.5, (1.25, 4.3, 1.2)), (3.78, (1.25, 4.3, 1.2), 'o'), (3.92, (1.25, 4.075, 1.78)), (4.15, (1.26, 4.075, 1.77), 's'), (5.0, (1.3, 4.075, 1.2))])
 _ik_warm = {}
 
 def _g_state_raw(t):
@@ -1048,7 +1052,7 @@ G9 = 9.8
 def cube_ob(name, size, mat):
     m = MB(); m.box(0, 0, 0, size[0], size[1], size[2], mat); return m.build(name)
 
-def falling_cube(name, t_birth, p0, v0, size, mat, floor=0.0, life=1.2, stick=True, flat_on_floor=True):
+def falling_cube(name, t_birth, p0, v0, size, mat, floor=0.0, life=1.2, stick=True, flat_on_floor=True, until=99.0):
     """one blood cube: born at t_birth at p0 with velocity v0, falls, lands as a flat square (stays) or vanishes"""
     ob = cube_ob(name, size, mat); p0 = Vector(p0); v0 = Vector(v0)
     tl = None
@@ -1056,7 +1060,7 @@ def falling_cube(name, t_birth, p0, v0, size, mat, floor=0.0, life=1.2, stick=Tr
     disc = b * b - 4 * a * c
     if disc >= 0: tl = (-b - math.sqrt(disc)) / (2 * a)
     def pos(t):
-        if t < t_birth: return PARK
+        if t < t_birth or t >= until: return PARK
         dt = t - t_birth
         if tl is not None and dt >= tl:
             if not stick or dt > life + tl and not stick: return PARK
@@ -1100,15 +1104,15 @@ def blood_fx(cast):
     PAGE_Z = TOP_Z + 0.015 + 0.0275
     BOOKP = Vector((0.45, 1.3, PAGE_Z))
     hits = [(0.0667, BOOKP + Vector((0.02, 0.01, 0)), 0.2)]
-    falling_cube('bk_drop0', -0.2, BOOKP + Vector((0.02, 0.01, 0.0)) + Vector((0, 0, 4.9 * (0.2 + 0.0667) ** 2)), (0, 0, 0), (0.028, 0.028, 0.04), BLOOD, floor=PAGE_Z, stick=True)
+    falling_cube('bk_drop0', -0.2, BOOKP + Vector((0.02, 0.01, 0.0)) + Vector((0, 0, 4.9 * (0.2 + 0.0667) ** 2)), (0, 0, 0), (0.028, 0.028, 0.04), BLOOD, floor=PAGE_Z, stick=True, until=1.0)
     for k, tb in enumerate((0.2, 0.36, 0.52)):
         m = g_pt(tb, 'mouth')
-        _, tl_, pl_ = falling_cube('bk_drop%d' % (k + 1), tb, m + Vector((0, 0, -0.06)), (0, 0, -0.3), (0.024, 0.024, 0.035), BLOOD_DK if k % 2 else BLOOD, floor=PAGE_Z, stick=True)
+        _, tl_, pl_ = falling_cube('bk_drop%d' % (k + 1), tb, m + Vector((0, 0, -0.06)), (0, 0, -0.3), (0.024, 0.024, 0.035), BLOOD_DK if k % 2 else BLOOD, floor=PAGE_Z, stick=True, until=1.0)
         if tl_ is not None: hits.append((tl_, pl_, 0.13))
     # page splat decals pop in at each impact, plus little cubes bouncing off the page
     for k, (tt_, pp, sz) in enumerate(hits):
         d = decal('page_splat%d' % k, (pp.x, pp.y, PAGE_Z + 0.002 + k * 0.0004), sz, 40 + k, 0.5 * k,
-                  visible=lambda t, tt_=tt_: t >= tt_ - 0.001)
+                  visible=lambda t, tt_=tt_: tt_ - 0.001 <= t < 1.0)
         bake_vec(d, 'scale', lambda t, tt_=tt_: (1,) * 3 if t > tt_ + 0.07 else tuple([0.4 + 0.6 * clamp((t - tt_) / 0.07)] * 3))
     cube_burst('bk_splash', 0.0667, BOOKP + Vector((0.02, 0.01, 0.02)), 10, (0, 0, 1), 0.9, 1.2, 77, [(2, PAGE_Z, -1)], size=(0.008, 0.016), until=1.0)
     # --- WINDOW: bloody blocky handprint pressed on the glass, smearing down with the palm (stays till morning)
@@ -1116,18 +1120,18 @@ def blood_fx(cast):
     px = 0.018
     for (gx, gz) in [(x, z) for x in range(-2, 3) for z in range(-2, 3) if abs(x) + abs(z) < 4] + [(f, 3 + k) for f in (-2, -1, 0, 1) for k in range(2 + (f in (-1, 0)))] + [(3, 0), (3, 1)]:
         hp.box(gx * px, 0, gz * px, px * 1.02, 0.003, px * 1.02, BLOOD if rb.random() < 0.7 else BLOOD_DK)
-    hand_ob = hp.build('glass_hand', loc=(1.45, 4.054, 1.77))
+    hand_ob = hp.build('glass_hand', loc=(1.25, 4.054, 1.77))
     hide_when(hand_ob, lambda t: t >= 3.92)
     sm = MB()
     for i in range(14):
         for gx in range(-2, 3):
             if rb.random() < 0.82: sm.box(gx * px + rb.uniform(-0.002, 0.002), 0, -i * px * 1.0, px, 0.003, px * rb.uniform(0.9, 1.6), BLOOD if rb.random() < 0.6 else BLOOD_DK)
-    smear = sm.build('glass_smear', loc=(1.47, 4.0535, 1.74))
+    smear = sm.build('glass_smear', loc=(1.27, 4.0535, 1.74))
     hide_when(smear, lambda t: t >= 4.16)
     bake(smear, 'scale', 2, lambda t: clamp((t - 4.16) / 0.84) * 2.2 if t < 5.0 else 2.2)
     for i in range(5):   # drips running down from the smear
         dob = cube_ob('glass_drip%d' % i, (0.012, 0.003, 0.03), BLOOD)
-        x = 1.43 + i * 0.02; t_ = 4.4 + i * 0.1
+        x = 1.23 + i * 0.02; t_ = 4.4 + i * 0.1
         bake_vec(dob, 'location', lambda t, x=x, t_=t_: (x, 4.053, 1.5 - 0.35 * clamp((t - t_) / 1.2)) if t >= t_ else PARK)
     # --- DROP: the burst of blood cubes sprays across the door wall (Lily is hit off-screen, frame left)
     cube_burst('spray', DROP + 0.12, (2.25, 1.75, 1.35), 70, (1.0, -0.35, 0.05), 0.28, 6.5, 81, [(0, 2.99, 1), (2, 0.0, -1), (1, 0.03, -1)])
@@ -1211,8 +1215,8 @@ def lights_world():
     rim = light('moon_rim', 'AREA', (0.2, 3.7, 2.3), 0, (0.55, 0.7, 1.0), 1.2); aim(rim, (0.4, 1.4, 1.2))
     bake(rim.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else 160.0, 'CONSTANT')
     # 3: candle spill from inside onto the grinner's face at the glass (+ the moon behind it gives the rim)
-    zf = light('g_face', 'POINT', (0.75, 3.55, 1.55), 0, (1.0, 0.72, 0.45), 0.2)
-    bake(zf.data, 'energy', 0, lambda t: 14.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
+    zf = light('g_face', 'POINT', (0.85, 3.62, 1.62), 0, (1.0, 0.72, 0.45), 0.2)
+    bake(zf.data, 'energy', 0, lambda t: 38.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
     zr = light('g_winrim', 'POINT', (0.2, 4.75, 2.05), 0, (0.45, 0.75, 1.0), 0.1)
     bake(zr.data, 'energy', 0, lambda t: 30.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
     # 5b: rim light on the door lever so the turning handle reads
@@ -1248,11 +1252,11 @@ def lights_world():
     rf2 = light('roof_fill', 'AREA', (0.6, -6.0, 7.2), 0, (1.0, 0.85, 0.7), 2.5); aim(rf2, (0.0, -3.7, 8.3))
     bake(rf2.data, 'energy', 0, lambda t: 260.0 if t >= 17.0 else 0.0, 'CONSTANT')
     # HOOK: warm candle glow on the open book, then the candle light from below on the face on the ceiling, red flash f6
-    hk = light('hook_key', 'POINT', (0.2, 1.05, 1.12), 0, (1.0, 0.55, 0.25), 0.08)
+    hk = light('hook_key', 'POINT', (0.3, 1.08, 1.2), 0, (1.0, 0.55, 0.25), 0.08)
     def hook_e(t):
         if t >= 1.0: return 0.0
         u = clamp((t + 0.02) / 0.08)
-        return 9.0 * u * (1 + 0.3 * noise1(t * 4, 77, (6.1, 11.3, 17.9)))
+        return 36.0 * u * (1 + 0.3 * noise1(t * 4, 77, (6.1, 11.3, 17.9)))
     bake(hk.data, 'energy', 0, hook_e)
     hc0 = g_head_world(0.5)
     hu = light('hook_up', 'POINT', (hc0.x + 0.05, hc0.y - 0.25, hc0.z - 0.55), 0, (1.0, 0.55, 0.25), 0.1)
@@ -1291,7 +1295,7 @@ def grin_tgt(u, t): return g_head_world(t) + Vector((0, 0, -0.02))
 SHOTS = [
     # 1 HOOK: grin snaps in out of darkness inches from the lens
     # 1 HOOK: ECU on the open book, a blood cube splats on the page (f3) -> whip up: the grinner upside down on the ceiling
-    dict(n='01_hook', t0=0.0, t1=1.0, cam=lambda u, t: Vector((0.66, 0.96, 1.2)).lerp(Vector((0.6, 1.0, 1.36)), smooth(clamp((t - 0.2) / 0.8))),
+    dict(n='01_hook', t0=0.0, t1=1.0, cam=lambda u, t: Vector((0.22, 0.98, 1.22)).lerp(Vector((0.2, 1.02, 1.38)), smooth(clamp((t - 0.2) / 0.8))),
          tgt=lambda u, t: Vector((0.46, 1.3, 0.945)).lerp(g_head_world(t) + Vector((0, 0, -0.03)), 1 - (1 - clamp((t - 0.085) / 0.1)) ** 2 if t > 0.085 else 0.0),
          lens=(30, 34), roll=-4, shake=0.004, still=0.45, fill=(4.0, (0.6, 0.7, 1.0)), fstop=2.8),
     # 2 cabin master: Nova reading by the candle (right), Lily at the window (back left), cat asleep on the crate
@@ -1299,8 +1303,8 @@ SHOTS = [
          lens=(21, 22), roll=0, shake=0.003, still=2.0, fill=(80.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 3 window: rain behind the glass, two glowing eyes slide in (the muntin splits them)
     # 3 window: the grinner rises into the rainy glass, grin pressed on it, its palm slaps the pane and smears blood down
-    dict(n='03_window', t0=3.5, t1=5.0, cam=L2((1.2, 2.2, 1.62), (1.12, 2.55, 1.64)), tgt=L2((0.98, 4.1, 1.58), (0.95, 4.1, 1.62)),
-         lens=(26, 31), roll=2, shake=0.003, still=4.5, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    dict(n='03_window', t0=3.5, t1=5.0, cam=L2((1.02, 2.85, 1.66), (0.98, 3.05, 1.68)), tgt=L2((1.0, 4.1, 1.6), (0.98, 4.1, 1.64)),
+         lens=(24, 28), roll=2, shake=0.003, still=4.5, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 4 slow push on Nova's face, eyes slide to the window, the cat wakes behind her (ears up)
     dict(n='04_nova_push', t0=5.0, t1=6.5, cam=L2((-0.78, 0.72, 1.62), (-0.36, 0.86, 1.6), 'l'), tgt=L2((0.76, 1.3, 1.45), (0.76, 1.3, 1.48)),
          lens=(32, 36), roll=0, shake=0.002, still=6.0, fill=(26.0, (0.55, 0.65, 1.0)), fstop=2.8),
@@ -1309,8 +1313,8 @@ SHOTS = [
          lens=(48, 52), roll=0, shake=0.001, still=6.9, fill=(0.0, (0.55, 0.65, 1.0)), fstop=2.0),
     # 5b door handle slowly turns
     # 5b TWIST: the cat leaps off the crate, hangs on the door lever and pulls it down - the cat opens the door
-    dict(n='05b_cat_lever', t0=7.2, t1=8.0, cam=L2((1.32, 1.08, 1.22), (1.45, 0.98, 1.16), 'l'), tgt=lambda u, t: Vector((2.6, 1.62, 0.98)).lerp(Vector((2.88, 0.8, 0.92)), smooth(clamp((t - 7.22) / 0.3))),
-         lens=(20, 23), roll=-3, shake=0.002, still=7.7, fill=(55.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    dict(n='05b_cat_lever', t0=7.2, t1=8.0, cam=L2((2.12, -0.6, 1.2), (2.22, -0.42, 1.14), 'l'), tgt=lambda u, t: Vector((2.55, 1.55, 0.98)).lerp(Vector((2.86, 0.78, 0.9)), smooth(clamp((t - 7.22) / 0.3))),
+         lens=(22, 25), roll=-3, shake=0.002, still=7.7, fill=(55.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 6 DROP: door bursts, grinner crawls in low and fast
     dict(n='06_drop', t0=8.0, t1=8.5, cam=L2((0.9, 0.05, 0.32), (0.75, 0.05, 0.3)), tgt=L2((3.0, 0.55, 0.62), (2.6, 0.5, 0.5)),
          lens=(17, 17), roll=4, shake=0.05, still=8.32, fill=(30.0, (0.55, 0.65, 1.0)), fstop=5.6),
@@ -1321,7 +1325,7 @@ SHOTS = [
     dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(22.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 7c dutch wide: the pounce, Nova already under the table
     # 7c dutch wide: Lily is yanked off her feet and DRAGGED by the ankle, blood trail on the boards, crown flies off
-    dict(n='07c_dutch', t0=9.8, t1=10.5, cam=L2((2.3, -0.9, 2.2), (2.15, -0.75, 2.1)), tgt=L2((-0.05, 2.75, 0.45), (0.35, 2.35, 0.3)),
+    dict(n='07c_dutch', t0=9.8, t1=10.5, cam=L2((-1.55, 0.45, 2.4), (-1.4, 0.5, 2.3)), tgt=L2((-0.1, 2.75, 0.2), (0.45, 2.3, 0.12)),
          lens=(18, 19), roll=-18, shake=0.04, still=10.2, fill=(110.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 8a Nova hides under the table, flashlight, peeking
     dict(n='08a_hide', t0=10.5, t1=12.0, cam=L2((0.15, -0.75, 0.42), (0.12, -0.55, 0.42), 'l'), tgt=L2((0.0, 1.05, 0.42), (0.0, 1.05, 0.42)),
@@ -1421,7 +1425,10 @@ def setup_render():
         cur = SHOTS[0]
         for s in SHOTS:
             if s['t0'] <= t: cur = s
-        return EXPO.get(cur['n'], 1.0) + opts.exposure
+        e = EXPO.get(cur['n'], 1.0) + opts.exposure
+        if t >= 21.0: e -= 8.0 * smooth((t - 21.0) / 0.9)
+        if t < 2 / 30.0: e -= 2.5 * (1 - t / (2 / 30.0))       # frame 1-2 rise out of black (loop seam)
+        return e
     bake(scene, 'view_settings.exposure', 0, ex, 'CONSTANT')
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'
 
