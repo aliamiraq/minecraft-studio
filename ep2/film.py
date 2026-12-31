@@ -916,7 +916,7 @@ def lights_world():
     bake(rf.data, 'energy', 0, lambda t: (400.0 if DROP <= t < DROP + 0.1 else (250.0 if 8.5 <= t < 8.6 else 0.0)), 'CONSTANT')
     # morning sun through the door/window + soft sky fill
     sun = light('sun', 'SUN', (0, 0, 30), 0, (1.0, 0.9, 0.75)); sun.data.angle = math.radians(1.5)
-    sun.rotation_euler = Vector((-0.85, -0.25, -0.45)).to_track_quat('-Z', 'Y').to_euler()
+    sun.rotation_euler = Vector((-0.86, 0.05, -0.5)).to_track_quat('-Z', 'Y').to_euler()
     bake(sun.data, 'energy', 0, lambda t: 0.0 if night_on(t) else 5.5, 'CONSTANT')
     dfill = light('day_fill', 'AREA', (0.0, 0.5, 2.7), 0, (1.0, 0.92, 0.8), 5.0); aim(dfill, (0.0, 0.5, 0.0))
     bake(dfill.data, 'energy', 0, lambda t: 0.0 if night_on(t) else 700.0, 'CONSTANT')
@@ -993,7 +993,7 @@ SHOTS = [
     dict(n='08b_legs', t0=12.0, t1=13.5, cam=L2((0.45, 1.5, 0.3), (0.45, 1.45, 0.3)), tgt=L2((0.3, -1.0, 0.22), (0.35, -1.0, 0.22)),
          lens=(20, 20), roll=0, shake=0.006, still=STILL_8B, fill=(6.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 9 morning: sunlit, door hanging, empty, smears, crown on the floor
-    dict(n='09_morning', t0=13.5, t1=17.0, cam=L2((-1.9, -2.1, 1.55), (-1.6, -1.85, 1.4), 'l'), tgt=L2((2.4, 0.6, 0.5), (2.4, 0.6, 0.45)),
+    dict(n='09_morning', t0=13.5, t1=17.0, cam=L2((-2.3, 0.3, 1.4), (-1.85, 0.38, 1.3), 'l'), tgt=L2((2.9, 0.55, 0.8), (2.9, 0.55, 0.75)),
          lens=(20, 22), roll=0, shake=0.002, still=15.0, fill=(0.0, (1.0, 0.9, 0.8)), fstop=5.6),
     # 10 exterior: the cat on the roof turns to camera, eyes glint
     dict(n='10_roof_cat', t0=17.0, t1=20.0, cam=L2((0.75, -5.5, 7.65), (0.55, -5.15, 7.85)), tgt=L2((0.0, -3.8, 8.25), (0.0, -3.82, 8.3)),
