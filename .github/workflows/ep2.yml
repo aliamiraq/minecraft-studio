@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'preview (1 still per shot, single job) | draft (360x640) | full (720x1280) | native (1080x1920)'
+        description: 'preview (1 still per shot, single job) | lookdev (creature alone, 4 stills) | draft (360x640) | full (720x1280) | native (1080x1920)'
         default: 'preview'
       shards:
         description: 'parallel machines (6 max; preview always 1)'
@@ -38,6 +38,7 @@ jobs:
         run: |
           SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 6 ] && SH=6; [ "$SH" -lt 1 ] && SH=1
           [ "${{ github.event.inputs.mode }}" = "preview" ] && SH=1
+          [ "${{ github.event.inputs.mode }}" = "lookdev" ] && SH=1
           echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
   render:
     needs: plan
@@ -77,7 +78,7 @@ jobs:
             --frames '${{ github.event.inputs.frames }}' --half '${{ github.event.inputs.half }}' --exposure '${{ github.event.inputs.exposure }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
           ls out | wc -l
       - name: Encode segment
-        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.mode != 'lookdev' && github.event.inputs.frames == ''
         run: |
           FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
           mkdir -p seg
@@ -116,8 +117,11 @@ jobs:
           mkdir -p renders/ep2
           if [ -n "${{ github.event.inputs.frames }}" ]; then
             mkdir -p renders/ep2/test && cp parts/f_*.png renders/ep2/test/
+          elif [ "${{ github.event.inputs.mode }}" = "lookdev" ]; then
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=540:960,tile=4x1:padding=6:color=black" -frames:v 1 renders/ep2/grinner_lookdev_sheet.jpg
+            rm -rf renders/ep2/lookdev && mkdir -p renders/ep2/lookdev && cp parts/f_*.png renders/ep2/lookdev/
           elif [ "${{ github.event.inputs.mode }}" = "preview" ]; then
-            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=216:384,tile=4x4:padding=4:color=black" -frames:v 1 renders/ep2/preview_sheet.jpg
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=216:384,tile=5x4:padding=4:color=black" -frames:v 1 renders/ep2/preview_sheet.jpg
             rm -rf renders/ep2/preview && mkdir -p renders/ep2/preview && cp parts/f_*.png renders/ep2/preview/
           else
             bash ep2/post.sh parts renders/ep2/the_cat_came_back_${{ github.event.inputs.mode }}.mp4
@@ -128,7 +132,7 @@ jobs:
           name: ep2-output
           path: renders/ep2/
       - name: Publish video to a release
-        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == '' && (github.event.inputs.half == 'all' || github.event.inputs.half == '')
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.mode != 'lookdev' && github.event.inputs.frames == '' && (github.event.inputs.half == 'all' || github.event.inputs.half == '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
