@@ -367,7 +367,7 @@ Z_SKIN = mat_tex('z_skin', tex_noise(srgb('#56663f'), 0.16, 21, dark=srgb('#2f3a
 Z_SHIRT = mat_tex('z_shirt', tex_noise(srgb('#7c3a1d'), 0.2, 22, dark=srgb('#331509'), dark_p=0.2), rough=0.9, bump=0.4)
 Z_PANTS = mat_tex('z_pants', tex_jeans(srgb('#2a2c38'), 23), rough=0.9, bump=0.35)
 BONE = flat('bone', srgb('#d8d2bc'), 0.5)
-EYE_Y = flat('z_eye', (1.0, 0.82, 0.15), 0.3, emit=40)
+EYE_Y = flat('z_eye', (1.0, 0.82, 0.15), 0.3, emit=90)
 Z_DK = flat('z_dk', srgb('#2f3a22'), 0.7)
 def z_extras(p):
     h = p['headm']
@@ -804,14 +804,15 @@ def V3(*a): return tuple(a)
 NOVA_SIT = (0.95, 1.3, -0.18)
 NOVA_PRONE = (0.0, 2.0, -0.62)
 LILY_P = (-0.6, 3.3, 0.0)
-Z_IN = (1.0, 6.0, 0.0)
+Z_IN = (1.0, 5.45, 0.0)
 LILY_ROT = 167.0
 
 def build_cast():
     lily = humanoid('lily', LILY_M, slim=True, extras=lily_extras)
     sm = MB(); face(sm, -2, 2, 5.6, HOLE, rows=2.4, d=0.02)
     face(sm, -2, 2, 5.6, flat('teeth', srgb('#ece6d6'), 0.4), rows=0.5, d=0.024)
-    face(sm, -3, -1, 2.6, BROW_A, d=0.02); face(sm, 1, 3, 2.6, BROW_A, d=0.02)
+    face(sm, -3, -1, 2, BROW_A, d=0.02); face(sm, 1, 3, 2, BROW_A, d=0.02)
+    face(sm, -3, -1, 3, WHITE, d=0.018); face(sm, 1, 3, 3, WHITE, d=0.018)
     scream = sm.build('lily_scream', lily['head']); hide_when(scream, lambda t: 8.35 < t < 10.6)
     nova = humanoid('nova', NOVA_M, slim=True, extras=nova_extras)
     # irises as separate objects (eyes slide to the window in shot 4)
@@ -827,7 +828,7 @@ def build_cast():
     torch_glow = MB(); torch_glow.box(0, 0, -0.825, 0.05, 0.05, 0.01, flat('torch_lens', (1.0, 0.95, 0.8), 0.2, emit=30))
     tg = torch_glow.build('torch_lens', nova['arm1']); hide_when(tg, lambda t: 9.8 <= t < MORNING)
     zom = humanoid('zombie', Z_M, slim=False, extras=z_extras)
-    zl = light('z_eyeglow', 'POINT', (0, 0.4, 0.22), 2.5, (1.0, 0.8, 0.2), 0.05); zl.parent = zom['head']
+    zl = light('z_eyeglow', 'POINT', (0, 0.4, 0.22), 8, (1.0, 0.8, 0.2), 0.05); zl.parent = zom['head']
 
     # ---- LILY
     def lily_vis(t): return t < 10.5
@@ -949,7 +950,9 @@ CAT_EYE = Vector((CAT_ROOF[0] - 0.065, CAT_ROOF[1] - 0.24 - 0.168, CAT_ROOF[2] +
 def grin_cam(off_fwd, off_side, off_up):
     def f(u, t):
         h = g_head_world(t); fw = g_fwd(t); sd = Vector((-fw.y, fw.x, 0))
-        return h + fw * off_fwd + sd * off_side + Vector((0, 0, off_up))
+        c = h + fw * off_fwd + sd * off_side + Vector((0, 0, off_up))
+        c.x = clamp(c.x, -2.8, 2.8); c.y = clamp(c.y, -2.8, 3.8)       # stay inside the cabin walls
+        return c
     return f
 def grin_tgt(u, t): return g_head_world(t) + Vector((0, 0, -0.02))
 
@@ -958,7 +961,7 @@ SHOTS = [
     dict(n='01_hook', t0=0.0, t1=1.0, cam=L2((-0.47, -1.78, 0.80), (-0.48, -1.74, 0.79)), tgt=L2((-0.5, -1.25, 0.76), (-0.5, -1.25, 0.77)),
          lens=(24, 27), roll=-6, shake=0.004, still=0.4, fill=(0.0, (0.6, 0.7, 1.0)), fstop=2.8),
     # 2 cabin master: Nova reading by the candle (right), Lily at the window (back left), cat asleep on the crate
-    dict(n='02_cabin', t0=1.0, t1=3.5, cam=L2((-1.7, -1.3, 1.75), (-1.55, -1.08, 1.7)), tgt=L2((0.55, 2.3, 1.05), (0.55, 2.3, 1.05)),
+    dict(n='02_cabin', t0=1.0, t1=3.5, cam=L2((-1.7, -1.3, 1.5), (-1.55, -1.08, 1.45)), tgt=L2((0.55, 2.3, 1.2), (0.55, 2.3, 1.2)),
          lens=(21, 22), roll=0, shake=0.003, still=2.4, fill=(30.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 3 window: rain behind the glass, two glowing eyes slide in (the muntin splits them)
     dict(n='03_window', t0=3.5, t1=5.0, cam=L2((1.25, 2.15, 1.6), (1.2, 2.5, 1.62)), tgt=L2((1.0, 5.7, 1.7), (1.0, 5.7, 1.72)),
@@ -979,13 +982,13 @@ SHOTS = [
     dict(n='07a_lily_scream', t0=8.5, t1=9.2, cam=L2(LILY_HEAD + LILY_FWD * 1.35 + Vector((0, 0, -0.05)), LILY_HEAD + LILY_FWD * 1.15 + Vector((0, 0, -0.04))),
          tgt=L2(LILY_HEAD + Vector((0, 0, -0.08)), LILY_HEAD + Vector((0, 0, -0.08))), lens=(32, 34), roll=5, shake=0.02, still=8.85, fill=(12.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 7b grin close-up while it charges
-    dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.95, 0.15, 0.08), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(8.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(8.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 7c dutch wide: the pounce, Nova already under the table
     dict(n='07c_dutch', t0=9.8, t1=10.5, cam=L2((2.5, -1.3, 2.3), (2.35, -1.15, 2.25)), tgt=L2((0.2, 2.6, 0.8), (0.15, 2.65, 0.78)),
          lens=(18, 19), roll=-18, shake=0.04, still=10.15, fill=(25.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 8a Nova hides under the table, flashlight, peeking
     dict(n='08a_hide', t0=10.5, t1=12.0, cam=L2((0.15, -0.75, 0.42), (0.12, -0.55, 0.42), 'l'), tgt=L2((0.0, 1.05, 0.42), (0.0, 1.05, 0.42)),
-         lens=(30, 33), roll=0, shake=0.004, still=11.3, fill=(12.0, (0.55, 0.65, 1.0)), fstop=2.8),
+         lens=(30, 33), roll=0, shake=0.004, still=11.3, fill=(45.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 8b its legs pass by the table, blood drops on the floor
     dict(n='08b_legs', t0=12.0, t1=13.5, cam=L2((0.45, 1.5, 0.3), (0.45, 1.45, 0.3)), tgt=L2((0.3, -1.0, 0.22), (0.35, -1.0, 0.22)),
          lens=(20, 20), roll=0, shake=0.006, still=STILL_8B, fill=(6.0, (0.55, 0.65, 1.0)), fstop=4.0),
