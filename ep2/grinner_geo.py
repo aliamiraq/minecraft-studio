@@ -1,9 +1,11 @@
-# GRINNER v6 - geometry + skeleton + poses, pure Python (no bpy) so it can be checked outside Blender.
-# Original code model; creature inspired by SCP-096 by Dr Dan (scpwiki.com/scp-096), CC BY-SA 3.0.
-# Emaciated olive-green humanoid: small tall narrow skull with hollow cheeks, deep uneven sockets with tiny white
-# pupils, jaw hanging open in an ear-to-ear grin of crooked dirty teeth on red-black gums, visible ribs, sharp
-# collarbones, spine ridge, sunken belly, very long thin arms with knobby elbows and long bony fingers.
-# Low-poly faceted (flat shaded) to sit in the blocky world. Blood on it = blocky cubes only.
+# GRINNER v7 - geometry + skeleton + poses, pure Python (no bpy) so it can be checked outside Blender.
+# Original code model; creature inspired by SCP-096 by Dr Dan (scpwiki.com/scp-096), CC BY-SA 3.0. Colour, silhouette
+# and finish studied from the user's reference video (no 1:1 copy).
+# v7: SMOOTH organic creature (film.py adds subdivision + smooth shading): large bald egg skull taller than wide, thin
+# neck, two round dark hollow sockets inside raised skin rings with tiny pale eyes, a huge CLOSED ear-to-ear grin of
+# even off-white teeth between lips with the cheeks pushed up, gaunt torso with soft rib ridges, very long thin arms
+# and long fingers. Mustard / khaki yellow-olive waxy skin (material in film.py). Blood on it = blocky cubes only
+# (kept as separate unsmoothed objects by film.py).
 #
 # Rest pose: standing straight, arms hanging, facing -Y, Z up, feet at z=0. Each part is built in its JOINT's
 # local frame (rest rotations are zero, so local axes = world axes). Rotations are Euler XYZ in degrees
@@ -58,8 +60,8 @@ def fk(pose, root_loc=(0, 0, 0), root_rot=(0, 0, 0)):
 # points (joint-local) used for ground contact / camera aiming
 POINTS = {
     'head_c': ('head', (0, -0.03, 0.12)),       # face centre (between eyes / nose)
-    'mouth': ('head', (0, -0.11, -0.02)),
-    'chin': ('jaw', (0, -0.08, -0.24)),
+    'mouth': ('head', (0, -0.145, -0.032)),
+    'chin': ('jaw', (0, -0.115, -0.13)),
     'tipL': ('wrL', (0, -0.04, -0.33)), 'tipR': ('wrR', (0, -0.04, -0.33)),
     'palmL': ('wrL', (0, 0, -0.07)), 'palmR': ('wrR', (0, 0, -0.07)),
     'toeL': ('anL', (0, -0.21, -0.065)), 'toeR': ('anR', (0, -0.21, -0.065)),
@@ -159,160 +161,250 @@ class Mesh:
         F = [f for f in F if len(f) == 4]  # quads only (triangles above overlap them; keep the cleaner quad hull)
         self.add(j, V, F, mat)
 
-# ------------------------------------------------------------------ the model
+# ------------------------------------------------------------------ smooth-surface helpers (v7: subdivided, smooth shaded)
+def _v_add(a, b): return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+def _v_sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+def _v_mul(a, s): return (a[0] * s, a[1] * s, a[2] * s)
+def _v_dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+def _v_cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def _v_nrm(a):
+    l = math.sqrt(_v_dot(a, a)) or 1.0; return _v_mul(a, 1 / l)
+
+class SMesh(Mesh):
+    """Mesh with clean closed primitives that subdivide into smooth organic shapes (no jitter, pole caps)"""
+    def sloft(self, j, rings, mat, n=16, phase=0.0):
+        """smooth elliptical loft along Z closed with pole caps; rings: (z, cx, cy, rx, ry)"""
+        V, F = [], []
+        z0r, z1r = rings[0], rings[-1]
+        V.append((z0r[1], z0r[2], z0r[0] - 0.25 * min(z0r[3], z0r[4])))          # bottom pole (rounded)
+        for (z, cx, cy, rx, ry) in rings:
+            for k in range(n):
+                a = 2 * math.pi * k / n + phase
+                V.append((cx + rx * math.cos(a), cy + ry * math.sin(a), z))
+        V.append((z1r[1], z1r[2], z1r[0] + 0.25 * min(z1r[3], z1r[4])))          # top pole
+        top = len(V) - 1
+        for k in range(n): F.append((0, 1 + (k + 1) % n, 1 + k))
+        for i in range(len(rings) - 1):
+            for k in range(n):
+                a0, a1 = 1 + i * n + k, 1 + i * n + (k + 1) % n
+                F.append((a0, a1, a1 + n, a0 + n))
+        o = 1 + (len(rings) - 1) * n
+        for k in range(n): F.append((o + k, o + (k + 1) % n, top))
+        self.add(j, V, F, mat)
+    def stube(self, j, pts, radii, mat, n=8):
+        """smooth tube along a polyline with rounded (pole) ends; radii per point (r or (ra, rb))"""
+        T = []
+        for i in range(len(pts)):
+            T.append(_v_nrm(_v_sub(pts[min(i + 1, len(pts) - 1)], pts[max(i - 1, 0)])))
+        ref = (0, 0, 1) if abs(T[0][2]) < 0.9 else (1, 0, 0)
+        u = _v_nrm(_v_cross(T[0], ref)); V = []
+        r0 = radii[0] if isinstance(radii, (list, tuple)) else radii
+        r1 = radii[-1] if isinstance(radii, (list, tuple)) else radii
+        r0 = r0 if not isinstance(r0, tuple) else min(r0); r1 = r1 if not isinstance(r1, tuple) else min(r1)
+        V.append(_v_sub(pts[0], _v_mul(T[0], r0 * 0.8)))
+        for i, p in enumerate(pts):
+            if i > 0: u = _v_nrm(_v_sub(u, _v_mul(T[i], _v_dot(u, T[i]))))
+            v = _v_cross(T[i], u)
+            r = radii[i] if isinstance(radii, (list, tuple)) else radii
+            ra, rb = (r if isinstance(r, tuple) else (r, r))
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                V.append(_v_add(p, _v_add(_v_mul(u, ra * math.cos(a)), _v_mul(v, rb * math.sin(a)))))
+        V.append(_v_add(pts[-1], _v_mul(T[-1], r1 * 0.8))); top = len(V) - 1
+        F = [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)]
+        for i in range(len(pts) - 1):
+            for k in range(n):
+                a0, a1 = 1 + i * n + k, 1 + i * n + (k + 1) % n
+                F.append((a0, a0 + n, a1 + n, a1))
+        o = 1 + (len(pts) - 1) * n
+        F += [(o + k, top, o + (k + 1) % n) for k in range(n)]
+        self.add(j, V, F, mat)
+    def blob(self, j, c, r, mat, nu=10, nv=6, rot=(0, 0, 0)):
+        """ellipsoid; r = (rx, ry, rz)"""
+        R = m_eul(rot); V = [None]; F = []
+        V[0] = None
+        V = []
+        V.append(m_ap(R, (0, 0, -r[2])))
+        for i in range(1, nv):
+            th = math.pi * i / nv - math.pi / 2
+            for k in range(nu):
+                ph = 2 * math.pi * k / nu
+                V.append(m_ap(R, (r[0] * math.cos(th) * math.cos(ph), r[1] * math.cos(th) * math.sin(ph), r[2] * math.sin(th))))
+        V.append(m_ap(R, (0, 0, r[2]))); top = len(V) - 1
+        V = [(c[0] + p[0], c[1] + p[1], c[2] + p[2]) for p in V]
+        for k in range(nu): F.append((0, 1 + (k + 1) % nu, 1 + k))
+        for i in range(nv - 2):
+            for k in range(nu):
+                a0, a1 = 1 + i * nu + k, 1 + i * nu + (k + 1) % nu
+                F.append((a0, a1, a1 + nu, a0 + nu))
+        o = 1 + (nv - 2) * nu
+        for k in range(nu): F.append((o + k, o + (k + 1) % nu, top))
+        self.add(j, V, F, mat)
+    def torus(self, j, c, nrm, R, r, mat, nu=16, nv=6, sq=1.0):
+        n_ = _v_nrm(nrm); ref = (0, 0, 1) if abs(n_[2]) < 0.9 else (1, 0, 0)
+        u = _v_nrm(_v_cross(n_, ref)); w = _v_cross(n_, u); V, F = [], []
+        for i in range(nu):
+            a = 2 * math.pi * i / nu
+            d = _v_add(_v_mul(u, math.cos(a)), _v_mul(w, math.sin(a) * sq))
+            ctr = _v_add(c, _v_mul(d, R))
+            for k in range(nv):
+                b = 2 * math.pi * k / nv
+                V.append(_v_add(ctr, _v_add(_v_mul(d, r * math.cos(b)), _v_mul(n_, r * math.sin(b)))))
+        for i in range(nu):
+            for k in range(nv):
+                a0 = i * nv + k; a1 = i * nv + (k + 1) % nv; b0 = ((i + 1) % nu) * nv + k; b1 = ((i + 1) % nu) * nv + (k + 1) % nv
+                F.append((a0, b0, b1, a1))
+        self.add(j, V, F, mat)
+
+# ------------------------------------------------------------------ the head: large smooth egg skull (head joint frame, face at -Y)
+HEAD_RINGS = [  # z, cx, cy, rx, ry   (chin at the bottom, crown on top; taller than wide)
+    (-0.105, 0, -0.045, 0.030, 0.030),
+    (-0.090, 0, -0.040, 0.060, 0.062),
+    (-0.060, 0, -0.033, 0.085, 0.090),
+    (-0.020, 0, -0.027, 0.103, 0.110),
+    (0.030, 0, -0.022, 0.115, 0.124),
+    (0.085, 0, -0.016, 0.121, 0.132),
+    (0.140, 0, -0.010, 0.123, 0.136),
+    (0.190, 0, -0.005, 0.119, 0.132),
+    (0.235, 0, 0.000, 0.106, 0.119),
+    (0.270, 0, 0.004, 0.083, 0.094),
+    (0.292, 0, 0.006, 0.050, 0.058),
+    (0.302, 0, 0.007, 0.018, 0.020),
+]
+def head_ring(z):
+    rs = HEAD_RINGS
+    if z <= rs[0][0]: return rs[0]
+    for a, b in zip(rs, rs[1:]):
+        if z <= b[0]:
+            u = (z - a[0]) / (b[0] - a[0]); return tuple(x + (y - x) * u for x, y in zip(a, b))
+    return rs[-1]
+def head_surf(z, ang, push=0.0):
+    """point on the egg at height z, angle ang (0 = front centre, + = creature's left/+X); push outwards along the normal"""
+    _, cx, cy, rx, ry = head_ring(z)
+    x = cx + rx * math.sin(ang); y = cy - ry * math.cos(ang)
+    nx, ny = math.sin(ang) / rx, -math.cos(ang) / ry; l = math.hypot(nx, ny); nx, ny = nx / l, ny / l
+    return (x + nx * push, y + ny * push, z), (nx, ny, 0.0)
+
 def build(seed=6, blood=True):
-    M = Mesh(seed); r = random.Random(seed + 1)
+    M = SMesh(seed); r = random.Random(seed + 1)
     S = 'skin'
-    # ---------------- pelvis (hips joint, z from -0.12 to 0.10)
-    M.loft('hips', [(-0.13, 0, 0.0, 0.07, 0.05), (-0.08, 0, 0.0, 0.125, 0.08), (0.0, 0, 0.005, 0.15, 0.09), (0.07, 0, 0.0, 0.13, 0.08), (0.11, 0, 0.005, 0.11, 0.07)],
-           S, n=8, jit=0.05, cap0=S, cap1=S)
-    for sx in (-1, 1):   # sharp iliac crests sticking out at the front of the hips
-        M.box('hips', (sx * 0.12, -0.055, 0.045), (0.05, 0.04, 0.03), S, rot=(0, sx * 25, sx * -20))
-    # ---------------- belly (spine1, 0 -> 0.26): sunken, narrow waist, front pulled in
-    M.loft('spine1', [(-0.01, 0, 0.005, 0.11, 0.07), (0.06, 0, 0.018, 0.085, 0.052), (0.13, 0, 0.022, 0.08, 0.05), (0.2, 0, 0.012, 0.1, 0.062), (0.27, 0, 0.0, 0.125, 0.08)],
-           S, n=8, jit=0.05)
-    # ---------------- rib cage (spine2, 0 -> 0.42)
-    M.loft('spine2', [(-0.01, 0, 0.0, 0.125, 0.08), (0.08, 0, -0.008, 0.15, 0.1), (0.18, 0, -0.012, 0.158, 0.105), (0.28, 0, -0.005, 0.152, 0.098),
-                      (0.35, 0, 0.005, 0.125, 0.082), (0.4, 0, 0.01, 0.088, 0.062), (0.43, 0, 0.0, 0.05, 0.045)], S, n=10, jit=0.04, cap1=S)
-    # ribs: thin raised bars wrapping from the spine round the sides to the sternum, sloping down to the front
-    for i in range(7):
-        z0 = 0.33 - i * 0.045
-        sc = 1.0 + 0.04 * math.sin(i / 6 * math.pi)
-        rx = 0.148 * sc + 0.006; ry = 0.099 * sc + 0.006
+    # ---------------- pelvis / belly / gaunt rib cage (smooth lofts)
+    M.sloft('hips', [(-0.12, 0, 0.0, 0.07, 0.05), (-0.08, 0, 0.0, 0.118, 0.075), (0.0, 0, 0.004, 0.14, 0.085), (0.07, 0, 0.0, 0.122, 0.075), (0.115, 0, 0.004, 0.102, 0.066)], S, n=16)
+    for sx in (-1, 1): M.blob('hips', (sx * 0.112, -0.045, 0.05), (0.03, 0.022, 0.02), S, rot=(0, 0, sx * -25))          # soft hip bones
+    M.sloft('spine1', [(-0.02, 0, 0.004, 0.102, 0.066), (0.06, 0, 0.016, 0.082, 0.05), (0.13, 0, 0.02, 0.078, 0.048), (0.2, 0, 0.012, 0.096, 0.06), (0.28, 0, 0.0, 0.12, 0.078)], S, n=16)
+    M.sloft('spine2', [(-0.01, 0, 0.0, 0.12, 0.078), (0.08, 0, -0.008, 0.145, 0.097), (0.18, 0, -0.011, 0.152, 0.102), (0.28, 0, -0.005, 0.146, 0.095),
+                       (0.35, 0, 0.004, 0.122, 0.08), (0.40, 0, 0.008, 0.088, 0.062), (0.44, 0, 0.0, 0.05, 0.045)], S, n=18)
+    # soft rib ridges: thin tubes half sunk into the rib cage, wrapping from the back round to the sternum
+    for i in range(6):
+        z0 = 0.32 - i * 0.048
+        sc = 1.0 + 0.04 * math.sin(i / 5 * math.pi)
+        rx = 0.146 * sc - 0.002; ry = 0.097 * sc - 0.002
         for sx in (-1, 1):
             pts = []
-            for kk in range(8):
-                u = kk / 7.0
-                a = math.radians(95 - 175 * u)          # 95 deg (back) -> -80 deg (front)
-                pts.append((sx * rx * math.cos(a) * (0.98 + 0.04 * math.sin(u * 3)), ry * -math.sin(a) * 1.0 + 0.0, z0 - 0.07 * u * u - 0.01 * i * u))
-            # in local terms: y = -ry*sin(a): a=95 -> back (+y)? fix sign so back is +Y
+            for kk in range(9):
+                u = kk / 8.0
+                a = math.radians(80 - 150 * u)
+                pts.append((sx * rx * math.cos(a), ry * -math.sin(a), z0 - 0.065 * u * u - 0.008 * i * u))
             pts = [(p[0], -p[1], p[2]) for p in pts]
-            M.tube('spine2', pts, [0.011] * len(pts), S, n=4)
-    # sternum + collarbones (sharp) + shoulder blades + spine ridge
-    M.tube('spine2', [(0, -0.1, 0.39), (0, -0.112, 0.28), (0, -0.108, 0.17)], [0.014, 0.012, 0.009], S, n=4)
+            M.stube('spine2', pts, [0.006, 0.0085, 0.009, 0.009, 0.009, 0.0085, 0.008, 0.007, 0.005], S, n=6)
+    M.stube('spine2', [(0, -0.096, 0.38), (0, -0.104, 0.28), (0, -0.1, 0.18)], [0.01, 0.009, 0.006], S, n=6)                # sternum
     for sx in (-1, 1):
-        M.tube('spine2', [(sx * 0.02, -0.075, 0.415), (sx * 0.09, -0.08, 0.42), (sx * 0.17, -0.04, 0.395)], [0.016, 0.015, 0.018], S, n=4)
-        M.knob('spine2', (sx * 0.095, 0.085, 0.3), 0.06, S, sc=(1.1, 0.45, 1.3))           # shoulder blade
-        M.knob('spine2', (sx * 0.16, 0.01, 0.37), 0.036, S, sc=(1.0, 1.0, 0.8))            # small bony shoulder
-    for i in range(9):   # vertebrae along the back (spine2)
-        z = 0.42 - i * 0.05
-        M.box('spine2', (0, 0.09 + 0.012 * math.sin(i * 0.5), z), (0.028, 0.035, 0.03), S, rot=(r.uniform(-8, 8), 0, r.uniform(-6, 6)))
-    for i in range(6):   # lumbar vertebrae (spine1) - stick out of the bony back
-        M.box('spine1', (0, 0.066 + 0.006 * math.sin(i), 0.25 - i * 0.05), (0.03, 0.035, 0.032), S, rot=(r.uniform(-8, 8), 0, 0))
-    for i in range(2):
-        M.box('hips', (0, 0.08, 0.08 - i * 0.06), (0.032, 0.03, 0.03), S)
-    # ---------------- neck (thin, tendons, Adam's apple)
-    M.loft('neck', [(-0.02, 0, 0.0, 0.05, 0.045), (0.06, 0, 0.0, 0.036, 0.036), (0.12, 0, -0.005, 0.038, 0.04), (0.17, 0, -0.005, 0.044, 0.045)], S, n=7, jit=0.06)
+        M.stube('spine2', [(sx * 0.02, -0.072, 0.412), (sx * 0.09, -0.078, 0.418), (sx * 0.165, -0.04, 0.392)], [0.011, 0.012, 0.014], S, n=6)   # collarbones
+        M.blob('spine2', (sx * 0.092, 0.075, 0.3), (0.06, 0.022, 0.075), S)                                                                   # shoulder blades
+        M.blob('spine2', (sx * 0.165, 0.01, 0.37), (0.04, 0.04, 0.034), S)                                                                    # bony shoulders
+    for i in range(9): M.blob('spine2', (0, 0.093, 0.42 - i * 0.05), (0.014, 0.012, 0.016), S)                                             # spine bumps
+    for i in range(6): M.blob('spine1', (0, 0.06, 0.25 - i * 0.05), (0.015, 0.012, 0.016), S)
+    # ---------------- neck: long and thin, soft tendons
+    M.sloft('neck', [(-0.03, 0, 0.0, 0.05, 0.046), (0.04, 0, 0.0, 0.034, 0.034), (0.11, 0, 0.0, 0.033, 0.034), (0.2, 0, 0.0, 0.038, 0.04)], S, n=12)
+    for sx in (-1, 1): M.stube('neck', [(sx * 0.04, -0.03, -0.01), (sx * 0.026, -0.026, 0.07), (sx * 0.026, -0.004, 0.16)], [0.009, 0.008, 0.007], S, n=6)
+    M.blob('neck', (0, -0.033, 0.07), (0.012, 0.01, 0.016), S)
+    # ---------------- head: large smooth egg skull, taller than wide
+    M.sloft('head', HEAD_RINGS, S, n=24)
+    # cheeks pushed up by the grin (soft round lumps) + a small soft nose
     for sx in (-1, 1):
-        M.tube('neck', [(sx * 0.045, -0.035, -0.01), (sx * 0.03, -0.03, 0.07), (sx * 0.035, 0.0, 0.15)], [0.012, 0.01, 0.01], S, n=4)
-    M.knob('neck', (0, -0.038, 0.07), 0.016, S)
-    for i in range(3): M.box('neck', (0, 0.038, 0.02 + i * 0.05), (0.022, 0.02, 0.025), S)
-    # ---------------- head: small, narrow, tall skull; hollow cheeks; heavy slanted brow; long hanging jaw
-    # cranium + upper jaw (head joint, z from -0.04 to 0.30), face at -Y
-    M.loft('head', [(-0.035, 0, 0.0, 0.092, 0.098), (0.0, 0, 0.0, 0.098, 0.103), (0.04, 0, 0.004, 0.072, 0.098),     # hollow cheeks
-                    (0.085, 0, 0.0, 0.086, 0.104), (0.135, 0, 0.016, 0.084, 0.116), (0.18, 0, 0.03, 0.08, 0.128),
-                    (0.215, 0, 0.042, 0.072, 0.124), (0.24, 0, 0.05, 0.058, 0.106), (0.256, 0, 0.054, 0.034, 0.07), (0.263, 0, 0.055, 0.01, 0.018)],
-           S, n=10, jit=0.045, cap0='mouth', phase=math.pi / 10)
-    # brow ridge: slanted down towards the middle (angry), overhangs the sockets
-    for sx in (-1, 1):
-        M.box('head', (sx * 0.04, -0.1, 0.132), (0.062, 0.042, 0.024), S, rot=(14, 0, sx * -15))
-        M.knob('head', (sx * 0.066, -0.075, 0.066), 0.022, S, sc=(0.8, 1.0, 0.7))        # sharp cheekbones
-        M.box('head', (sx * 0.093, 0.01, 0.06), (0.014, 0.03, 0.05), S, rot=(0, 0, sx * 10))   # ragged ear nub
-    # sockets: deep dark recesses, uneven (left one bigger and lower)
-    for sx, w, h, dz in ((1, 0.036, 0.03, 0.0), (-1, 0.03, 0.025, 0.008)):
-        M.box('head', (sx * 0.04, -0.1, 0.1 + dz), (w, 0.03, h), 'socket', rot=(0, 0, sx * -8))
-        # tiny white pupils, not centred (one looks a bit off)
-        M.box('head', (sx * 0.04 + (0.004 if sx > 0 else -0.002), -0.1155, 0.1 + dz - 0.002), (0.0045, 0.004, 0.0045), 'pupil')
-    # nose: flat bridge + two dark slit nostrils
-    M.box('head', (0, -0.108, 0.07), (0.022, 0.03, 0.05), S, rot=(-12, 0, 0))
-    for sx in (-1, 1): M.box('head', (sx * 0.008, -0.118, 0.045), (0.006, 0.01, 0.014), 'socket', rot=(0, 0, sx * 20))
-    # upper gum arc (ear to ear, corners curling up into the cheeks) + upper teeth hanging from it
-    TEETH = ['tooth0', 'tooth1', 'tooth2', 'tooth3', 'tooth4']
-    def arc(z0, rx, ry, cy, curl, nn, a_span=104):
-        out = []
-        for i in range(nn):
-            k = -1 + 2 * i / (nn - 1)
-            a = math.radians(a_span * k)
-            out.append((rx * math.sin(a), cy - ry * math.cos(a), z0 + curl * k * k, a, k))
-        return out
-    up = arc(-0.004, 0.1, 0.106, 0.0, 0.05, 25)
-    for (x, y, z, a, k) in up:
-        M.box('head', (x, y, z + 0.006), (0.024, 0.014, 0.012), 'gum', rot=(0, 0, -math.degrees(a)))
-        if r.random() < 0.08: continue                                        # a missing tooth
-        L = r.uniform(0.022, 0.05) * (1 - 0.3 * abs(k)) * (1.5 if r.random() < 0.12 else 1.0)
-        w = r.uniform(0.008, 0.014)
-        M.box('head', (x + r.uniform(-0.002, 0.002), y - 0.002, z - L / 2 + 0.002), (w, 0.009, L), r.choice(TEETH),
-              rot=(r.uniform(-14, 14), r.uniform(-18, 18), -math.degrees(a) + r.uniform(-15, 15)))
-    # mouth interior plate (dark) just behind the teeth so the open grin reads black inside
-    M.loft('head', [(-0.06, 0, 0.012, 0.085, 0.085), (-0.005, 0, 0.012, 0.088, 0.088)], 'mouth', n=10, jit=0.0, cap0='mouth')
-    # ---------------- jaw (jaw joint near the ears; hangs open with +X): long U-shaped lower jaw + chin
-    JZ = -0.04   # jaw top relative to jaw joint
-    M.loft('jaw', [(JZ + 0.005, 0, -0.025, 0.098, 0.1), (JZ - 0.05, 0, -0.03, 0.088, 0.094), (JZ - 0.11, 0, -0.036, 0.07, 0.084),
-                   (JZ - 0.17, 0, -0.042, 0.05, 0.07), (JZ - 0.205, 0, -0.048, 0.03, 0.05), (JZ - 0.215, 0, -0.05, 0.012, 0.02)], S, n=10, jit=0.05, cap0=S, cap1='mouth', phase=math.pi / 10)
-    lo = arc(JZ + 0.004, 0.096, 0.1, -0.025, 0.035, 23, a_span=100)
-    for (x, y, z, a, k) in lo:
-        M.box('jaw', (x, y, z - 0.004), (0.022, 0.014, 0.011), 'gum', rot=(0, 0, -math.degrees(a)))
-        if r.random() < 0.1: continue
-        L = r.uniform(0.016, 0.036) * (1 - 0.3 * abs(k)) * (1.45 if r.random() < 0.12 else 1.0)
-        w = r.uniform(0.008, 0.013)
-        M.box('jaw', (x + r.uniform(-0.002, 0.002), y - 0.002, z + L / 2 - 0.002), (w, 0.009, L), r.choice(TEETH),
-              rot=(r.uniform(-14, 14), r.uniform(-18, 18), -math.degrees(a) + r.uniform(-15, 15)))
-    # stretched lip corners (thin dark bands running up the cheeks: the grin reaches the ears)
-    for sx in (-1, 1):
-        M.tube('head', [(sx * 0.085, -0.055, 0.0), (sx * 0.095, -0.025, 0.035), (sx * 0.09, 0.005, 0.055)], [0.008, 0.007, 0.004], 'gum', n=4)
-    # ---------------- arms: very long, thin, knobby elbows and wrists, long bony fingers
+        p, nn = head_surf(0.03, sx * 0.86, -0.013)
+        M.blob('head', p, (0.036, 0.026, 0.028), S, rot=(0, 0, math.degrees(sx * 0.86)))
+        p, nn = head_surf(0.035, sx * 1.3, -0.014)
+        M.blob('head', p, (0.026, 0.02, 0.03), S, rot=(0, 0, math.degrees(sx * 1.3)))
+    p, _ = head_surf(0.052, 0.0, -0.007); M.blob('head', p, (0.012, 0.012, 0.016), S)          # tiny soft nose bump
+    # eye sockets: round dark hollows inside raised skin rings, tiny pale eyes deep inside
+    for sx, dz in ((1, 0.0), (-1, 0.004)):
+        ang = sx * 0.42; zc = 0.098 + dz
+        p, nn = head_surf(zc, ang, 0.0)
+        M.torus('head', p, nn, 0.039, 0.012, S, nu=18, nv=6, sq=1.1)
+        c, _ = head_surf(zc, ang, -0.014)
+        M.blob('head', c, (0.033, 0.016, 0.037), 'socket', rot=(0, 0, math.degrees(ang)))
+        e, _ = head_surf(zc - 0.004, ang * 0.97, 0.0015)
+        M.blob('head', e, (0.0055, 0.004, 0.0055), 'pupil', nu=8, nv=4)
+    # the GRIN: closed, ear to ear, even off-white teeth between lips, corners curling up into the cheeks
+    AMAX = 1.42
+    def mz(a): k = a / AMAX; return -0.032 + 0.062 * k * k
+    NT = 26
+    # dark mouth line behind the teeth
+    line = [head_surf(mz(a), a, -0.004)[0] for a in [AMAX * (-1 + 2 * i / 30) for i in range(31)]]
+    M.stube('head', line, [0.006] + [0.02] * 29 + [0.006], 'mouth', n=6)
+    for row, (dzr, hgt) in enumerate(((0.0118, 0.023), (-0.0118, 0.021))):
+        for i in range(NT):
+            a = AMAX * 0.94 * (-1 + 2 * (i + 0.5) / NT); k = abs(a) / AMAX
+            p, nn = head_surf(mz(a) + dzr * (1 - 0.35 * k), a, 0.0005)
+            w = 2 * AMAX * 0.94 / NT * head_ring(mz(a))[3] * 0.86
+            slope = math.degrees(math.atan2(0.1 * a / AMAX / AMAX, head_ring(mz(a))[3])) * (1 if a > 0 else 1)
+            M.box('head', p, (w, 0.012, hgt * (1 - 0.3 * k)), 'tooth%d' % (i % 2), rot=(0, slope * 0.0, math.degrees(math.atan2(nn[0], -nn[1]))))
+    for dzr, rad in ((0.0265, 0.0095), (-0.0255, 0.0105)):          # upper + lower lip
+        pts, rr_ = [], []
+        for i in range(23):
+            a = AMAX * (-1 + 2 * i / 22); k = abs(a) / AMAX
+            pts.append(head_surf(mz(a) + dzr * (1 - 0.92 * k ** 3), a, 0.002)[0]); rr_.append(rad * (1 - 0.55 * k ** 2))
+        M.stube('head', pts, rr_, S, n=8)
+    # ---------------- arms: very long and thin, soft knobby elbows, long fingers
     for s, sx in (('L', 1), ('R', -1)):
-        M.loft('sh' + s, [(0.03, 0, 0, 0.045, 0.045), (-0.04, 0, 0, 0.04, 0.042), (-0.2, 0, 0, 0.03, 0.033), (-0.42, 0, 0, 0.026, 0.028), (-0.54, 0, 0, 0.034, 0.034)],
-               S, n=7, jit=0.07, cap0=S, cap1=S)
-        M.knob('el' + s, (0, 0.012, 0), 0.042, S, sc=(0.9, 1.1, 1.0))               # knobby elbow
-        M.knob('el' + s, (0, 0.035, 0.005), 0.022, S)                               # pointed elbow tip
-        M.loft('el' + s, [(-0.02, 0, 0, 0.032, 0.032), (-0.12, 0, 0, 0.026, 0.028), (-0.35, 0, 0, 0.021, 0.024), (-0.53, 0, 0, 0.022, 0.022)], S, n=6, jit=0.07, cap1=S)
-        M.tube('el' + s, [(sx * 0.015, 0.01, -0.06), (sx * 0.018, 0.015, -0.3), (sx * 0.012, 0.01, -0.5)], [0.01, 0.009, 0.008], S, n=4)   # second forearm bone
-        M.knob('wr' + s, (0, 0, 0), 0.028, S, sc=(1.2, 0.9, 1.0))                   # wrist knob
-        # palm (flat, bony)
-        M.loft('wr' + s, [(-0.01, 0, 0, 0.034, 0.014), (-0.06, 0, -0.004, 0.042, 0.016), (-0.105, 0, -0.008, 0.044, 0.014)], S, n=6, jit=0.06, cap0=S, cap1=S)
-        # 4 long fingers + thumb, 3 segments each with knuckles, slight claw curl forward (-Y), dark nails
+        M.sloft('sh' + s, [(0.03, 0, 0, 0.04, 0.04), (-0.05, 0, 0, 0.036, 0.038), (-0.22, 0, 0, 0.027, 0.03), (-0.43, 0, 0, 0.024, 0.026), (-0.55, 0, 0, 0.03, 0.03)], S, n=12)
+        M.blob('el' + s, (0, 0.012, 0), (0.034, 0.038, 0.036), S)
+        M.blob('el' + s, (0, 0.03, 0.004), (0.016, 0.016, 0.018), S)
+        M.sloft('el' + s, [(-0.02, 0, 0, 0.029, 0.029), (-0.12, 0, 0, 0.025, 0.027), (-0.36, 0, 0, 0.019, 0.021), (-0.53, 0, 0, 0.02, 0.02)], S, n=12)
+        M.blob('wr' + s, (0, 0, 0), (0.026, 0.021, 0.024), S)
+        M.sloft('wr' + s, [(-0.005, 0, 0, 0.03, 0.013), (-0.06, 0, -0.003, 0.04, 0.015), (-0.105, 0, -0.007, 0.041, 0.013)], S, n=12)
         for fi in range(4):
-            x0 = sx * (-0.03 + fi * 0.02); ln = (0.075, 0.07, 0.06)[0] * (1.0 - 0.12 * abs(fi - 1.5))
+            x0 = sx * (-0.03 + fi * 0.02); ln = 0.085 * (1.0 - 0.1 * abs(fi - 1.5))
             spread = sx * (-0.012 + fi * 0.008)
-            p0 = (x0, -0.008, -0.105)
+            p0 = (x0, -0.008, -0.1)
             p1 = (x0 + spread, -0.018, p0[2] - ln)
-            p2 = (x0 + spread * 2, -0.038, p1[2] - ln * 0.9)
-            p3 = (x0 + spread * 2.6, -0.068, p2[2] - ln * 0.7)
-            M.tube('wr' + s, [p0, p1, p2, p3], [0.0085, 0.0075, 0.0062, 0.002], S, n=4)
-            for kp in (p1, p2): M.knob('wr' + s, kp, 0.0095, S)
-            M.tube('wr' + s, [p2, (p3[0], p3[1] - 0.004, p3[2] - 0.006)], [0.0045, 0.0012], 'nail', n=4)
-        tb = [(sx * 0.04, -0.01, -0.03), (sx * 0.06, -0.03, -0.08), (sx * 0.065, -0.05, -0.13)]
-        M.tube('wr' + s, tb, [0.009, 0.007, 0.002], S, n=4)
-    # ---------------- legs: thin, knobby knees, long bony feet with toes
+            p2 = (x0 + spread * 2, -0.036, p1[2] - ln * 0.9)
+            p3 = (x0 + spread * 2.6, -0.064, p2[2] - ln * 0.7)
+            M.stube('wr' + s, [p0, p1, p2, p3], [0.0078, 0.0068, 0.0058, 0.004], S, n=6)
+            for kp in (p1, p2): M.blob('wr' + s, kp, (0.0082, 0.0082, 0.0085), S, nu=8, nv=5)
+        M.stube('wr' + s, [(sx * 0.038, -0.01, -0.03), (sx * 0.058, -0.03, -0.08), (sx * 0.064, -0.05, -0.13)], [0.0085, 0.0068, 0.004], S, n=6)
+    # ---------------- legs: thin, soft knees, long feet with toes
     for s, sx in (('L', 1), ('R', -1)):
-        M.loft('th' + s, [(0.04, 0, 0, 0.06, 0.06), (-0.06, 0, 0, 0.05, 0.052), (-0.3, 0, 0.005, 0.036, 0.04), (-0.46, 0, 0, 0.035, 0.038)], S, n=7, jit=0.06, cap0=S, cap1=S)
-        M.knob('kn' + s, (0, -0.012, 0), 0.042, S, sc=(1.0, 1.0, 1.1))
-        M.box('kn' + s, (0, -0.045, 0.0), (0.04, 0.02, 0.05), S, rot=(-10, 0, 0))   # kneecap
-        M.loft('kn' + s, [(-0.03, 0, 0, 0.034, 0.036), (-0.15, 0, 0.004, 0.03, 0.034), (-0.4, 0, 0, 0.022, 0.024), (-0.47, 0, 0, 0.024, 0.024)], S, n=6, jit=0.06, cap1=S)
-        M.tube('kn' + s, [(0, -0.03, -0.05), (0, -0.034, -0.25), (0, -0.026, -0.42)], [0.012, 0.011, 0.009], S, n=4)   # shin bone ridge
-        M.knob('an' + s, (0, 0.005, 0), 0.03, S, sc=(1.2, 1.0, 1.0))
-        M.loft('an' + s, [(-0.02, 0.03, 0, 0.03, 0.03), (-0.06, 0.02, 0, 0.04, 0.045)], S, n=6, jit=0.05, cap0=S, cap1=S)   # heel
+        M.sloft('th' + s, [(0.04, 0, 0, 0.056, 0.056), (-0.06, 0, 0, 0.047, 0.05), (-0.3, 0, 0.004, 0.034, 0.038), (-0.46, 0, 0, 0.033, 0.036)], S, n=12)
+        M.blob('kn' + s, (0, -0.014, 0), (0.038, 0.04, 0.042), S)
+        M.sloft('kn' + s, [(-0.03, 0, 0, 0.032, 0.034), (-0.15, 0, 0.004, 0.028, 0.032), (-0.4, 0, 0, 0.021, 0.023), (-0.47, 0, 0, 0.023, 0.023)], S, n=12)
+        M.blob('an' + s, (0, 0.005, 0), (0.032, 0.028, 0.028), S)
+        M.blob('an' + s, (0, 0.025, -0.045), (0.032, 0.04, 0.026), S)
         for ti in range(4):
             x0 = sx * (-0.025 + ti * 0.017)
-            pts = [(x0, -0.0, -0.045), (x0 * 1.1, -0.1, -0.055), (x0 * 1.25, -0.17, -0.06), (x0 * 1.35, -0.215, -0.066)]
-            M.tube('an' + s, pts, [0.012, 0.009, 0.007, 0.002], S, n=4)
-            M.knob('an' + s, pts[1], 0.011, S)
-    # ---------------- blocky blood (cubes only): on the chin, lower teeth, drool chain, finger tips
+            pts = [(x0, -0.0, -0.045), (x0 * 1.1, -0.1, -0.055), (x0 * 1.25, -0.17, -0.06), (x0 * 1.35, -0.212, -0.064)]
+            M.stube('an' + s, pts, [0.011, 0.0085, 0.0068, 0.0045], S, n=6)
+    # ---------------- blocky blood (separate unsmoothed cubes; same amount as v4): chin, drool strings, lips, finger tips
     if blood:
+        chin_c, _ = head_surf(-0.06, 0.0, 0.0)
         for i in range(9):
-            M.box('jaw', (r.uniform(-0.05, 0.05), -0.09 - r.uniform(0, 0.02), JZ - r.uniform(0.02, 0.16)), (0.014, 0.012, 0.014), r.choice(['blood', 'blood_dk']))
-        for (x, k) in ((0.03, 5), (-0.045, 4)):          # drool / blood strings hanging from the lower lip
+            a = r.uniform(-0.5, 0.5); z = r.uniform(-0.085, -0.03)
+            p, _ = head_surf(z, a, 0.005)
+            M.box('head', p, (0.014, 0.012, 0.014), r.choice(['blood', 'blood_dk']))
+        for (a, k) in ((0.25, 5), (-0.35, 4)):          # blood strings hanging from the lower lip
+            p, _ = head_surf(mz(a) - 0.025, a, 0.006)
             for i in range(k):
-                M.box('jaw', (x + r.uniform(-0.002, 0.002), -0.104, JZ - 0.02 - i * 0.017), (0.009, 0.008, 0.012), 'blood' if i % 2 else 'blood_dk')
+                M.box('head', (p[0] + r.uniform(-0.002, 0.002), p[1] - 0.003, p[2] - i * 0.017), (0.009, 0.008, 0.012), 'blood' if i % 2 else 'blood_dk')
         for i in range(6):
-            M.box('head', (r.uniform(-0.07, 0.07), -0.104, -0.03 - r.uniform(0, 0.01)), (0.01, 0.01, 0.01), 'blood')
+            a = r.uniform(-0.9, 0.9); p, _ = head_surf(mz(a) + 0.03, a, 0.006)
+            M.box('head', p, (0.01, 0.01, 0.01), 'blood')
         for s, sx in (('L', 1), ('R', -1)):
             for fi in range(4):
                 if s == 'L' and fi % 2: continue
                 x0 = sx * (-0.03 + fi * 0.02) + sx * (-0.012 + fi * 0.008) * 2.3
-                M.box('wr' + s, (x0, -0.055, -0.29), (0.016, 0.016, 0.03), 'blood' if fi % 2 else 'blood_dk')
-            M.box('wr' + s, (0, -0.012, -0.08), (0.03, 0.02, 0.025), 'blood_dk')
+                M.box('wr' + s, (x0, -0.052, -0.29), (0.016, 0.016, 0.03), 'blood' if fi % 2 else 'blood_dk')
+            M.box('wr' + s, (0, -0.014, -0.08), (0.03, 0.02, 0.025), 'blood_dk')
     return M
 
 # ------------------------------------------------------------------ poses (deg). Derived and checked with fk().
