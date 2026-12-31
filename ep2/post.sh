@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EP2 post: concat segments + committed audio mix (ep2/ep2_audio.wav from ep2/audio.py) + flashes, title text, loop fades.
+# EP2 post: concat segments + committed audio mix (ep2/ep2_audio.wav from ep2/audio.py) + flashes, title text (no fades: seamless loop).
 # Usage: ep2/post.sh parts_dir out.mp4
 set -e
 PARTS=$1; OUT=$2
@@ -17,7 +17,6 @@ drawbox=x=0:y=0:w=iw:h=ih:color=red@0.5:t=fill:enable='between(t,8.04,8.12)',\
 drawbox=x=0:y=0:w=iw:h=ih:color=red@0.45:t=fill:enable='between(t,8.5,8.57)',\
 drawbox=x=0:y=0:w=iw:h=ih:color=red@0.3:t=fill:enable='between(t,10.0,10.07)',\
 noise=alls=3:allf=t,vignette=PI/5,\
-drawtext=fontfile=$F:textfile=title.txt:fontsize=86:fontcolor=white:borderw=6:bordercolor=black:x=(w-tw)/2:y=h*0.16:alpha='if(lt(t,18.5),0,if(lt(t,18.8),(t-18.5)/0.3,if(lt(t,19.85),1,max(0,(20.0-t)/0.15))))',\
-fade=t=in:st=0:d=0.07,fade=t=out:st=21.8:d=0.2[v]" \
+drawtext=fontfile=$F:textfile=title.txt:fontsize=86:fontcolor=white:borderw=6:bordercolor=black:x=(w-tw)/2:y=h*0.16:alpha='if(lt(t,18.5),0,if(lt(t,18.8),(t-18.5)/0.3,if(lt(t,19.85),1,max(0,(20.0-t)/0.15))))'[v]" \
   -map "[v]" -map 1:a -c:v libx264 -preset slow -crf 19 -maxrate 14M -bufsize 28M -pix_fmt yuv420p -c:a aac -b:a 256k -t 22 -movflags +faststart $OUT
 ffprobe -v error -show_entries format=duration,size -of compact $OUT

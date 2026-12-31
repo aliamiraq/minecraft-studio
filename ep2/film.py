@@ -114,7 +114,7 @@ def tex_planks(base_hex='#9c7446', seed=5):
         return shade(base, rr.uniform(0.82, 1.08) * (0.92 if (x + y * 3) % 7 == 0 else 1))
     return f
 def tex_logside(seed=9):
-    rr = random.Random(seed); base = srgb('#5c4128')
+    rr = random.Random(seed); base = srgb('#7a5a3c')
     def f(x, y):
         k = rr.uniform(0.8, 1.08)
         if x % 4 == 0: k *= 0.62
@@ -383,16 +383,17 @@ Z_M = dict(torso=Z_SHIRT, legs=Z_PANTS, shoes=flat('z_shoe', (0.05, 0.05, 0.05))
 
 # ------------------------------------------------------------ SET: the cabin
 LOGM = mat_tex('log', tex_logside(), rough=0.7, bump=0.5)
-PLANK_W = mat_tex('plank_wall', tex_planks('#7a5534', 5), rough=0.7, bump=0.35)
-PLANK_F = mat_tex('plank_floor', tex_planks('#8a6038', 6), rough=0.55, bump=0.35)
+PLANK_W = mat_tex('plank_wall', tex_planks('#a37650', 5), rough=0.7, bump=0.35)
+PLANK_F = mat_tex('plank_floor', tex_planks('#a8794a', 6), rough=0.55, bump=0.35)
 PLANK_T = mat_tex('plank_table', tex_planks('#a27b48', 7), rough=0.5, bump=0.3)
-ROOF = mat_tex('roof', tex_planks('#4a3220', 8), rough=0.75, bump=0.4)
+ROOF = mat_tex('roof', tex_planks('#7a5536', 8), rough=0.75, bump=0.4)
 CRATE = mat_tex('crate', lambda x, y: shade(srgb('#8a6a3e'), 0.5 if x in (0, 15) or y in (0, 15) or x == y else RND.uniform(0.85, 1.05)), rough=0.7, bump=0.3)
 GRASS = mat_tex('grass', tex_grass(), rough=0.7, bump=0.3)
 DIRT = mat_tex('dirt', tex_noise(srgb('#6b4a2f'), 0.2, 31), rough=0.8, bump=0.35)
 LEAF = mat_tex('leaf', tex_noise(srgb('#2f6a1e'), 0.3, 34, dark=srgb('#173a10'), dark_p=0.35), rough=0.6, bump=0.4)
 STONE = mat_tex('stone', tex_noise(srgb('#77777a'), 0.25, 35, dark=srgb('#4a4a4d'), dark_p=0.25), rough=0.8, bump=0.5)
-IRON = flat('iron', srgb('#3a3a3e'), 0.35, metallic=0.9)
+IRON = flat('iron', srgb('#5a5a60'), 0.4, metallic=0.8)
+HANDLE_M = flat('handle_m', srgb('#a8a8b0'), 0.28, metallic=0.75)   # lever reads against the planks
 GLASS = flat('glass', (0.55, 0.7, 0.9), 0.05, alpha=0.12)
 WAX = flat('wax', srgb('#efe6cf'), 0.45)
 FLAME = flat('flame', (1.0, 0.62, 0.22), 0.5, emit=60)
@@ -486,6 +487,11 @@ def build_set():
     # book (open) on the table
     b = MB(); b.box(0, 0, 0, 0.36, 0.26, 0.03, BOOKC); b.box(0, 0, 0.02, 0.33, 0.24, 0.015, PAGE); b.box(0, 0, 0.03, 0.01, 0.24, 0.01, BOOKC)
     book = b.build('book', loc=(0.45, 1.3, TOP_Z + 0.015)); book.rotation_euler = (0, 0, math.radians(80))
+    # a page that Nova turns at ~1.7 s (pivot on the spine, flips right half onto the left)
+    pp = empty('page_pivot', (0, 0, 0.031), book)
+    pg = MB(); pg.box(0.082, 0, 0, 0.16, 0.23, 0.004, PAGE); pg.build('page_turn', pp)
+    turn = Tr([(0, 0), (1.55, 0, 'o'), (1.75, -60, 's'), (2.15, -180), (22, -180)])
+    bake(pp, 'rotation_euler', 1, lambda t: math.radians(turn(t) + (12 * math.sin((t - 1.75) * 9) * math.exp(-(t - 1.75) * 3) if 1.75 < t < 2.15 else 0)))
 
 def build_door():
     piv = empty('door_pivot', (DOOR_HINGE[0], DOOR_HINGE[1], 0))
@@ -496,7 +502,7 @@ def build_door():
     for z in (0.3, 1.7): d.box(-0.07, 0.15, z, 0.02, 0.28, 0.06, IRON)    # hinges
     d.build('door', piv)
     hp = empty('handle_pivot', (-0.09, 0.84, 1.0), piv)
-    h = MB(); h.box(0, 0, 0, 0.04, 0.04, 0.04, IRON); h.box(-0.03, -0.07, 0, 0.03, 0.16, 0.03, IRON)
+    h = MB(); h.box(0, 0, 0, 0.05, 0.05, 0.05, HANDLE_M); h.box(-0.035, -0.08, 0, 0.035, 0.18, 0.035, HANDLE_M)
     h.build('handle', hp)
     plate = MB(); plate.box(-0.075, 0.84, 1.0, 0.01, 0.06, 0.16, IRON); plate.build('handle_plate', piv)
     # cold moonlight leaking under the closed door
@@ -506,8 +512,12 @@ def build_door():
     rz = Tr([(0, 0, 'c'), (DROP - 0.02, 0, 'o'), (DROP + 0.1, 112, 's'), (DROP + 0.25, 94, 's'), (DROP + 0.5, 100, 'c'),
              (MORNING, 74, 'c'), (22, 74)])
     rx = Tr([(0, 0, 'c'), (MORNING, 11, 'c'), (22, 11)])
-    bake(piv, 'rotation_euler', 2, lambda t: math.radians(rz(t)))
-    bake(piv, 'rotation_euler', 0, lambda t: math.radians(rx(t)))
+    def rzm(t):
+        if t < MORNING: return rz(t)
+        u = t - MORNING   # hanging door creaks: slow pendulum swing that keeps going through the shot
+        return rz(t) + 9.0 * math.sin(u * 2 * math.pi / 2.4 + 0.6) * (0.75 + 0.25 * math.cos(u * 1.3))
+    bake(piv, 'rotation_euler', 2, lambda t: math.radians(rzm(t)))
+    bake(piv, 'rotation_euler', 0, lambda t: math.radians(rx(t) + (1.5 * math.sin((t - MORNING) * 2.6) if t >= MORNING else 0)))
     bake(piv, 'location', 2, lambda t: -0.1 if t >= MORNING else 0.0, 'CONSTANT')
     hr = Tr([(0, 0, 'c'), (7.25, 0, 'l'), (7.95, -48, 'c'), (DROP, 0, 'c'), (22, 0)])
     bake(hp, 'rotation_euler', 0, lambda t: math.radians(hr(t) + (1.5 * math.sin(t * 50) if 7.3 < t < 7.95 else 0)))
@@ -618,8 +628,10 @@ class Cat:
         bake(self.head, 'rotation_euler', 0, lambda t: math.radians(pitch(t)))
         bake(self.head, 'rotation_euler', 2, lambda t: math.radians(yaw(t)))
         bake(self.head, 'rotation_euler', 1, lambda t: math.radians(roll(t)))
-        bake(self.tail, 'rotation_euler', 2, lambda t: math.radians(20 * math.sin(t * (1.2 if t < 5.2 else 3.5))))
-        bake(self.tail, 'rotation_euler', 0, lambda t: math.radians(-10 if t < 5.2 else 30))
+        def flick(t):   # two sharp flicks while the girls are at the table
+            return sum(55 * math.exp(-((t - c) / 0.09) ** 2) * math.sin((t - c) * 30 + 1.2) for c in (1.85, 2.95))
+        bake(self.tail, 'rotation_euler', 2, lambda t: math.radians(20 * math.sin(t * (1.2 if t < 5.2 else 3.5)) + flick(t)))
+        bake(self.tail, 'rotation_euler', 0, lambda t: math.radians((-10 + 25 * (math.exp(-((t - 1.85) / 0.15) ** 2) + math.exp(-((t - 2.95) / 0.15) ** 2))) if t < 5.2 else 30))
         hide_when(self.lids, lambda t: t < 5.25)
         glint = Tr([(0, 2.2), (5.2, 2.2, 'o'), (5.45, 9), (6.2, 3), (17, 3), (18.25, 3, 'o'), (18.45, 40), (19.2, 8), (22, 8)])
         bake_emission(self.eye, glint)
@@ -823,8 +835,8 @@ def build_cast():
     bake(irisR, 'location', 0, lambda t: slide(t) * P * 0.9)
     # flashlight beam (on while hiding)
     beam = light('nova_torch', 'SPOT', (0, 0, -0.8), 0, (1.0, 0.92, 0.75), 0.03)
-    beam.parent = nova['arm1']; beam.data.spot_size = math.radians(40); beam.data.spot_blend = 0.6
-    bake(beam.data, 'energy', 0, lambda t: 60.0 if 9.8 <= t < MORNING else 0.0, 'CONSTANT')
+    beam.parent = nova['arm1']; beam.data.spot_size = math.radians(60); beam.data.spot_blend = 0.5
+    bake(beam.data, 'energy', 0, lambda t: 320.0 if 9.8 <= t < MORNING else 0.0, 'CONSTANT')
     torch_glow = MB(); torch_glow.box(0, 0, -0.825, 0.05, 0.05, 0.01, flat('torch_lens', (1.0, 0.95, 0.8), 0.2, emit=30))
     tg = torch_glow.build('torch_lens', nova['arm1']); hide_when(tg, lambda t: 9.8 <= t < MORNING)
     zom = humanoid('zombie', Z_M, slim=False, extras=z_extras)
@@ -833,20 +845,21 @@ def build_cast():
     # ---- LILY
     def lily_vis(t): return t < 10.5
     animate_humanoid(lily, dict(
-        loc=lambda t: LILY_P if lily_vis(t) else PARK,
+        loc=lambda t: (LILY_P[0] + (0.05 * math.sin(t * 2.1) if t < DROP else 0), LILY_P[1], LILY_P[2]) if lily_vis(t) else PARK,
         rotz=Tr([(0, LILY_ROT), (DROP, LILY_ROT, 'o'), (DROP + 0.25, LILY_ROT + 65), (9.4, LILY_ROT + 65), (9.75, LILY_ROT + 80), (22, LILY_ROT + 80)]),
-        body=Tr([(0, (0, 0, 0)), (DROP, (0, 0, 0), 'o'), (DROP + 0.3, (8, 0, 0)), (9.85, (8, 0, 0), 'o'), (10.1, (26, 0, 6)), (22, (26, 0, 6))]),
-        head=Tr([(0, (-4, 0, -48)), (3.6, (-4, 0, -60)), (5.6, (-4, 0, -60)), (6.2, (0, 0, -20)), (DROP, (0, 0, -20), 'o'),
+        body=Tr([(0, (0, 0, 0)), (1.45, (0, 2, -4)), (2.05, (-4, -3, 48)), (2.95, (-4, -2, 52)), (3.45, (0, 0, 0)), (DROP, (0, 0, 0), 'o'), (DROP + 0.3, (8, 0, 0)), (9.85, (8, 0, 0), 'o'), (10.1, (26, 0, 6)), (22, (26, 0, 6))]),
+        head=Tr([(0, (-4, 0, -48)), (1.5, (-6, 0, -44)), (2.1, (6, 4, 62)), (2.95, (8, 4, 66)), (3.45, (-4, 0, -58)), (3.6, (-4, 0, -60)), (5.6, (-4, 0, -60)), (6.2, (0, 0, -20)), (DROP, (0, 0, -20), 'o'),
                  (DROP + 0.15, (8, 0, 0)), (9.2, (10, 6, 0)), (22, (10, 6, 0))]),
-        arm1=Tr([(0, (-4, 0, 4)), (DROP + 0.1, (-4, 0, 4), 'o'), (DROP + 0.45, (150, 0, -32)), (9.85, (150, 0, -32)), (10.1, (168, 0, -18)), (22, (168, 0, -18))]),
+        arm1=Tr([(0, (-4, 0, 4)), (1.5, (-4, 0, 4)), (2.1, (28, 0, 10)), (2.95, (30, 0, 12)), (3.45, (-4, 0, 4)), (DROP + 0.1, (-4, 0, 4), 'o'), (DROP + 0.45, (150, 0, -32)), (9.85, (150, 0, -32)), (10.1, (168, 0, -18)), (22, (168, 0, -18))]),
         **{'arm-1': Tr([(0, (20, 0, -6)), (DROP + 0.1, (20, 0, -6), 'o'), (DROP + 0.45, (146, 0, 32)), (9.85, (146, 0, 32)), (10.1, (165, 0, 18)), (22, (165, 0, 18))])},
         leg1=Tr([(0, 0), (DROP, 0, 'o'), (DROP + 0.3, -10), (22, -10)]),
         **{'leg-1': Tr([(0, 0), (DROP, 0, 'o'), (DROP + 0.3, 12), (22, 12)])}))
 
-    NH1 = Tr([(0, (-18, 0, 0)), (5.15, (-18, 0, 0), 'o'), (5.45, (-4, 0, -6)), (5.9, (-2, 0, -10)), (6.4, (0, 0, -26)),
+    NH1 = Tr([(0, (-18, 0, 0)), (1.5, (-20, 0, 4)), (2.3, (-20, 0, 4), 'o'), (2.6, (-2, 0, -8)), (3.2, (0, 0, -12)), (3.5, (-14, 0, 0)), (5.15, (-18, 0, 0), 'o'), (5.45, (-4, 0, -6)), (5.9, (-2, 0, -10)), (6.4, (0, 0, -26)),
               (DROP, (0, 0, -26), 'o'), (DROP + 0.2, (6, 0, 30)), (9.8, (6, 0, 30))])
     NH2 = Tr([(9.8, (78, 0, 0)), (11.6, (78, 0, -6)), (12.2, (80, 0, 14)), (13.5, (80, 0, 18))])
     # ---- NOVA: reading (sitting) -> eyes to the window -> jolt -> prone under the table -> gone in the morning
+    PT = Tr([(0, (70, 0, 12)), (1.3, (70, 0, 12)), (1.6, (84, 0, 26)), (1.8, (88, 0, 18)), (2.15, (84, 0, -14)), (2.5, (70, 0, 12)), (22, (70, 0, 12))])   # page turn
     def nloc(t):
         if t < 9.8: return NOVA_SIT if t < DROP + 0.15 else mix(NOVA_SIT, (NOVA_SIT[0], NOVA_SIT[1], -0.12), smooth((t - DROP - 0.15) / 0.2))
         if t < MORNING: return NOVA_PRONE
@@ -856,7 +869,7 @@ def build_cast():
         rotz=lambda t: 90.0 if t < 9.8 else 180.0,
         body=lambda t: ((-8, 0, 0) if t < DROP else mix((-8, 0, 0), (10, 0, -10), smooth((t - DROP) / 0.25))) if t < 9.8 else (-85, 0, 0),
         head=lambda t: (NH1(t) if t < 9.8 else NH2(t)),
-        arm1=lambda t: ((70, 0, 12) if t < DROP else mix((70, 0, 12), (105, 0, 20), smooth((t - DROP) / 0.25))) if t < 9.8 else (164, 0, 6),
+        arm1=lambda t: (PT(t) if t < DROP else mix((70, 0, 12), (105, 0, 20), smooth((t - DROP) / 0.25))) if t < 9.8 else (164, 0, 6),
         **{'arm-1': lambda t: ((66, 0, -12) if t < DROP else mix((66, 0, -12), (110, 0, -20), smooth((t - DROP) / 0.25))) if t < 9.8 else (170, 0, -14)},
         leg1=lambda t: 88.0 if t < 9.8 else -84.0,
         **{'leg-1': lambda t: 88.0 if t < 9.8 else -86.0}))
@@ -873,6 +886,47 @@ def build_cast():
         leg1=lambda t: 8.0, **{'leg-1': lambda t: -6.0}))
     return lily, nova, zom
 
+SUN_DIR = Vector((-0.86, 0.05, -0.5)).normalized()
+def morning_air():
+    """dust motes drifting in the sunbeam from the door + a faint light shaft (morning only)"""
+    rr = random.Random(81)
+    mote = flat('mote', (1.0, 0.9, 0.7), 0.5, emit=6.0)
+    groups = []
+    for g in range(4):
+        m = MB()
+        for i in range(70):
+            y0 = rr.uniform(0.05, 0.95); z0 = rr.uniform(0.15, 1.95)
+            d = rr.uniform(0.2, z0 / 0.5 * 0.95)
+            p = Vector((3.0, y0, z0)) + SUN_DIR * d
+            if p.x < -2.6: continue
+            sz = rr.uniform(0.008, 0.016)
+            m.box(p.x, p.y, p.z, sz, sz, sz, mote)
+        ob = m.build('motes%d' % g); groups.append(ob)
+        ph = rr.uniform(0, 6.28); sp = rr.uniform(0.04, 0.09)
+        bake_vec(ob, 'location', lambda t, ph=ph, sp=sp, g=g: (0.05 * math.sin(t * 0.7 + ph), 0.06 * math.sin(t * 0.5 + ph * 2) + (t - MORNING) * 0.02 * (1 if g % 2 else -1),
+                                                              sp * math.sin(t * 0.9 + ph) - (t - MORNING) * 0.03) if t >= MORNING else PARK)
+    # light shaft: door opening extruded along the sun direction, faint additive haze
+    sm = bpy.data.materials.new('shaft'); sm.use_nodes = True; nt = sm.node_tree
+    for n in list(nt.nodes): nt.nodes.remove(n)
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (1.0, 0.88, 0.68, 1); em.inputs['Strength'].default_value = 1.5
+    ad = nt.nodes.new('ShaderNodeAddShader'); lp = nt.nodes.new('ShaderNodeLightPath')
+    mx_ = nt.nodes.new('ShaderNodeMixShader'); mx_.inputs['Fac'].default_value = 0.08
+    nt.links.new(tr.outputs[0], ad.inputs[0]); nt.links.new(em.outputs[0], ad.inputs[1])
+    nt.links.new(tr.outputs[0], mx_.inputs[1]); nt.links.new(ad.outputs[0], mx_.inputs[2])
+    sw = nt.nodes.new('ShaderNodeMixShader')   # only camera rays see the haze; it never blocks/lights anything
+    nt.links.new(lp.outputs['Is Camera Ray'], sw.inputs['Fac']); nt.links.new(tr.outputs[0], sw.inputs[1]); nt.links.new(mx_.outputs[0], sw.inputs[2])
+    nt.links.new(sw.outputs[0], out.inputs['Surface'])
+    try: sm.blend_method = 'BLEND'
+    except Exception: pass
+    a = [Vector((2.98, y, z)) for (y, z) in ((0.08, 0.05), (0.92, 0.05), (0.92, 1.95), (0.08, 1.95))]
+    L_ = 4.2; b = [v + SUN_DIR * L_ for v in a]
+    me = bpy.data.meshes.new('shaft'); me.from_pydata([tuple(v) for v in a + b], [], [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+    me.materials.append(sm); ob = bpy.data.objects.new('shaft', me); scene.collection.objects.link(ob)
+    try: ob.visible_shadow = False; ob.visible_diffuse = False; ob.visible_glossy = False
+    except Exception: pass
+    hide_when(ob, lambda t: MORNING <= t < 17.0)
+
 def floor_crown():
     m = MB(); crown(m, z0=0.0, y_front=0.25)
     ob = m.build('crown_floor', loc=(1.55, 0.05, -0.025)); ob.rotation_euler = (0, 0, math.radians(35))
@@ -882,15 +936,15 @@ def floor_crown():
 def lights_world():
     w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
     bg = w.node_tree.nodes['Background']
-    night, day = (0.006, 0.011, 0.03), (0.42, 0.62, 1.0)
+    night, day = (0.014, 0.022, 0.055), (0.42, 0.62, 1.0)
     for i in range(3): bake(w.node_tree, 'nodes["Background"].inputs[0].default_value', i, lambda t, i=i: night[i] if t < MORNING else day[i], 'CONSTANT')
     bake(w.node_tree, 'nodes["Background"].inputs[1].default_value', 0, lambda t: 1.0 if t < MORNING else 1.4, 'CONSTANT')
     night_on = lambda t: t < MORNING
     # candle: warm key, flickers, shivers before the door, dies at the drop
-    cl = light('candle', 'POINT', (FLAME_P[0], FLAME_P[1], FLAME_P[2] + 0.04), 40, (1.0, 0.55, 0.22), 0.04)
+    cl = light('candle', 'POINT', (FLAME_P[0], FLAME_P[1], FLAME_P[2] + 0.04), 40, (1.0, 0.58, 0.26), 0.12)
     def cflick(t):
         if t >= DROP: return 0.0
-        base = 3.0 if t < 1.0 else 110.0
+        base = 3.0 if t < 1.0 else 240.0
         sh = 0.55 if 6.5 < t < 8.0 else 0.16
         return base * (1 + sh * noise1(t * 2.2, 5, (3.1, 7.7, 13.3)))
     bake(cl.data, 'energy', 0, cflick)
@@ -900,15 +954,34 @@ def lights_world():
     bake(flame, 'scale', 2, lambda t: 1 + (0.5 if 6.5 < t < 8 else 0.15) * noise1(t * 3, 9, (5.1, 9.3, 17.0)))
     bake(flame, 'rotation_euler', 1, lambda t: math.radians((14 if 6.5 < t < 8 else 3) * noise1(t * 3, 10, (4.1, 8.3, 15.0))))
     # warm bounce from the candle onto the table area
-    cb = light('candle_bounce', 'AREA', (0.0, 1.3, 2.6), 0, (1.0, 0.6, 0.3), 2.5); aim(cb, (0.0, 1.3, 0))
-    bake(cb.data, 'energy', 0, lambda t: 140.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
-    na = light('night_amb', 'AREA', (0.0, 0.5, 2.7), 0, (0.4, 0.55, 1.0), 5.0); aim(na, (0.0, 0.5, 0))
-    bake(na.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else (90.0 if t < DROP else 130.0), 'CONSTANT')
+    cb = light('candle_bounce', 'AREA', (0.0, 1.3, 2.6), 0, (1.0, 0.6, 0.3), 3.0); aim(cb, (0.0, 1.3, 0))
+    bake(cb.data, 'energy', 0, lambda t: 380.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
+    # warm wall wash so the cabin interior never reads as a black void (candle 'bounce' off the walls)
+    ww = light('warm_wash', 'AREA', (-0.5, 0.2, 2.55), 0, (1.0, 0.7, 0.45), 5.5); aim(ww, (-0.5, 0.2, 0))
+    bake(ww.data, 'energy', 0, lambda t: 260.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
+    na = light('night_amb', 'AREA', (0.0, 0.5, 2.7), 0, (0.5, 0.62, 1.0), 6.0); aim(na, (0.0, 0.5, 0))
+    bake(na.data, 'energy', 0, lambda t: (25.0 if t < 1.0 else 0.0) if t < 1.0 or t >= MORNING else (220.0 if t < DROP else 420.0), 'CONSTANT')
+    # cool moon rim from the window side onto the characters (back light, separates heads from the walls)
+    rim = light('moon_rim', 'AREA', (0.2, 3.7, 2.3), 0, (0.55, 0.7, 1.0), 1.2); aim(rim, (0.4, 1.4, 1.2))
+    bake(rim.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else 160.0, 'CONSTANT')
+    # 5b: rim light on the door lever so the turning handle reads
+    hrim = light('handle_rim', 'SPOT', (2.45, 1.45, 1.55), 0, (0.75, 0.85, 1.0), 0.08); aim(hrim, (2.97, 0.82, 1.0))
+    hrim.data.spot_size = math.radians(35); hrim.data.spot_blend = 0.4
+    bake(hrim.data, 'energy', 0, lambda t: 90.0 if 7.2 <= t < DROP else 0.0, 'CONSTANT')
+    hwarm = light('handle_warm', 'POINT', (2.55, 0.35, 0.75), 0, (1.0, 0.6, 0.3), 0.15)
+    bake(hwarm.data, 'energy', 0, lambda t: 12.0 if 7.2 <= t < DROP else 0.0, 'CONSTANT')
+    # 8a: soft cool bounce under the table onto Nova's face
+    ut = light('under_table', 'POINT', (0.3, 0.55, 0.32), 0, (0.6, 0.72, 1.0), 0.3)
+    bake(ut.data, 'energy', 0, lambda t: 14.0 if 10.5 <= t < 12.0 else 0.0, 'CONSTANT')
+    # 8b: moonlit floor pool in the open doorway (the creature's legs silhouette against it)
+    dp = light('door_pool', 'SPOT', (4.4, 0.5, 2.2), 0, (0.5, 0.65, 1.0), 0.3); aim(dp, (2.4, 0.45, 0.0))
+    dp.data.spot_size = math.radians(70); dp.data.spot_blend = 0.6
+    bake(dp.data, 'energy', 0, lambda t: 900.0 if 12.0 <= t < MORNING else 0.0, 'CONSTANT')
     # moonlight: cold area light outside the window + through the door after the drop
-    mw = light('moon_window', 'AREA', (1.0, 6.6, 2.7), 0, (0.45, 0.62, 1.0), 1.6); aim(mw, (0.4, 1.6, 0.6))
-    bake(mw.data, 'energy', 0, lambda t: 1100.0 if night_on(t) else 0.0, 'CONSTANT')
-    md = light('moon_door', 'AREA', (5.8, 0.4, 2.4), 0, (0.45, 0.62, 1.0), 1.2); aim(md, (0.5, 1.2, 0.3))
-    bake(md.data, 'energy', 0, lambda t: 1500.0 if night_on(t) else 0.0, 'CONSTANT')
+    mw = light('moon_window', 'AREA', (1.0, 6.6, 2.7), 0, (0.45, 0.62, 1.0), 2.4); aim(mw, (0.4, 1.6, 0.6))
+    bake(mw.data, 'energy', 0, lambda t: 2000.0 if night_on(t) else 0.0, 'CONSTANT')
+    md = light('moon_door', 'AREA', (5.8, 0.4, 2.4), 0, (0.45, 0.62, 1.0), 1.6); aim(md, (0.5, 1.2, 0.3))
+    bake(md.data, 'energy', 0, lambda t: 2600.0 if night_on(t) else 0.0, 'CONSTANT')
     moon = light('moon_sun', 'SUN', (0, 0, 30), 0.6, (0.5, 0.65, 1.0)); moon.rotation_euler = (math.radians(50), 0, math.radians(200))
     bake(moon.data, 'energy', 0, lambda t: 0.6 if night_on(t) else 0.0, 'CONSTANT')
     # red flash at the drop (door) - more in post
@@ -919,7 +992,10 @@ def lights_world():
     sun.rotation_euler = Vector((-0.86, 0.05, -0.5)).to_track_quat('-Z', 'Y').to_euler()
     bake(sun.data, 'energy', 0, lambda t: 0.0 if night_on(t) else 5.5, 'CONSTANT')
     dfill = light('day_fill', 'AREA', (0.0, 0.5, 2.7), 0, (1.0, 0.92, 0.8), 5.0); aim(dfill, (0.0, 0.5, 0.0))
-    bake(dfill.data, 'energy', 0, lambda t: 0.0 if night_on(t) else 700.0, 'CONSTANT')
+    bake(dfill.data, 'energy', 0, lambda t: 0.0 if night_on(t) else 900.0, 'CONSTANT')
+    # morning roof shot: warm bounce from below/front so the cat and the roof edge read against the sky
+    rf2 = light('roof_fill', 'AREA', (0.6, -6.0, 7.2), 0, (1.0, 0.85, 0.7), 2.5); aim(rf2, (0.0, -3.7, 8.3))
+    bake(rf2.data, 'energy', 0, lambda t: 260.0 if t >= 17.0 else 0.0, 'CONSTANT')
     # HOOK: candle-from-below flicker on the face, red flash on f6
     hk = light('hook_key', 'POINT', (-0.3, -1.72, 0.48), 0, (1.0, 0.5, 0.2), 0.05)
     def hook_e(t):
@@ -962,45 +1038,48 @@ SHOTS = [
          lens=(24, 27), roll=-6, shake=0.004, still=0.4, fill=(0.0, (0.6, 0.7, 1.0)), fstop=2.8),
     # 2 cabin master: Nova reading by the candle (right), Lily at the window (back left), cat asleep on the crate
     dict(n='02_cabin', t0=1.0, t1=3.5, cam=L2((-1.7, -1.3, 1.5), (-1.55, -1.08, 1.45)), tgt=L2((0.55, 2.3, 1.2), (0.55, 2.3, 1.2)),
-         lens=(21, 22), roll=0, shake=0.003, still=2.4, fill=(30.0, (0.55, 0.65, 1.0)), fstop=5.6),
+         lens=(21, 22), roll=0, shake=0.003, still=2.0, fill=(80.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 3 window: rain behind the glass, two glowing eyes slide in (the muntin splits them)
     dict(n='03_window', t0=3.5, t1=5.0, cam=L2((1.25, 2.15, 1.6), (1.2, 2.5, 1.62)), tgt=L2((1.0, 5.7, 1.7), (1.0, 5.7, 1.72)),
-         lens=(28, 32), roll=2, shake=0.003, still=4.6, fill=(8.0, (0.55, 0.65, 1.0)), fstop=4.0),
+         lens=(28, 32), roll=2, shake=0.003, still=4.6, fill=(22.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 4 slow push on Nova's face, eyes slide to the window, the cat wakes behind her (ears up)
     dict(n='04_nova_push', t0=5.0, t1=6.5, cam=L2((-0.78, 0.72, 1.62), (-0.36, 0.86, 1.6), 'l'), tgt=L2((0.76, 1.3, 1.45), (0.76, 1.3, 1.48)),
-         lens=(32, 36), roll=0, shake=0.002, still=6.0, fill=(12.0, (0.55, 0.65, 1.0)), fstop=2.8),
+         lens=(32, 36), roll=0, shake=0.002, still=6.0, fill=(26.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 5a candle flame shivers (near silence)
     dict(n='05a_candle', t0=6.5, t1=7.2, cam=L2((-0.85, 0.55, 1.18), (-0.8, 0.62, 1.17)), tgt=L2((CANDLE[0], CANDLE[1], TOP_Z + 0.16), (CANDLE[0], CANDLE[1], TOP_Z + 0.17)),
          lens=(48, 52), roll=0, shake=0.001, still=6.9, fill=(0.0, (0.55, 0.65, 1.0)), fstop=2.0),
     # 5b door handle slowly turns
     dict(n='05b_handle', t0=7.2, t1=8.0, cam=L2((2.25, 0.35, 1.05), (2.4, 0.42, 1.03), 'l'), tgt=L2((2.97, 0.8, 0.95), (2.97, 0.8, 0.96)),
-         lens=(30, 34), roll=-3, shake=0.002, still=7.75, fill=(30.0, (0.55, 0.65, 1.0)), fstop=2.8),
+         lens=(30, 34), roll=-3, shake=0.002, still=7.75, fill=(50.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 6 DROP: door bursts, grinner crawls in low and fast
     dict(n='06_drop', t0=8.0, t1=8.5, cam=L2((0.9, 0.05, 0.32), (0.75, 0.05, 0.3)), tgt=L2((3.0, 0.55, 0.62), (2.6, 0.5, 0.5)),
-         lens=(17, 17), roll=4, shake=0.05, still=8.32, fill=(6.0, (0.55, 0.65, 1.0)), fstop=5.6),
+         lens=(17, 17), roll=4, shake=0.05, still=8.32, fill=(30.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 7a Lily screams (close-up)
     dict(n='07a_lily_scream', t0=8.5, t1=9.2, cam=L2(LILY_HEAD + LILY_FWD * 1.35 + Vector((0, 0, -0.05)), LILY_HEAD + LILY_FWD * 1.15 + Vector((0, 0, -0.04))),
-         tgt=L2(LILY_HEAD + Vector((0, 0, -0.08)), LILY_HEAD + Vector((0, 0, -0.08))), lens=(32, 34), roll=5, shake=0.02, still=8.85, fill=(12.0, (0.55, 0.65, 1.0)), fstop=2.8),
+         tgt=L2(LILY_HEAD + Vector((0, 0, -0.08)), LILY_HEAD + Vector((0, 0, -0.08))), lens=(32, 34), roll=5, shake=0.02, still=8.85, fill=(30.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 7b grin close-up while it charges
-    dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(8.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(22.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 7c dutch wide: the pounce, Nova already under the table
     dict(n='07c_dutch', t0=9.8, t1=10.5, cam=L2((2.5, -1.3, 2.3), (2.35, -1.15, 2.25)), tgt=L2((0.2, 2.6, 0.8), (0.15, 2.65, 0.78)),
-         lens=(18, 19), roll=-18, shake=0.04, still=10.15, fill=(25.0, (0.55, 0.65, 1.0)), fstop=5.6),
+         lens=(18, 19), roll=-18, shake=0.04, still=10.15, fill=(90.0, (0.55, 0.65, 1.0)), fstop=5.6),
     # 8a Nova hides under the table, flashlight, peeking
     dict(n='08a_hide', t0=10.5, t1=12.0, cam=L2((0.15, -0.75, 0.42), (0.12, -0.55, 0.42), 'l'), tgt=L2((0.0, 1.05, 0.42), (0.0, 1.05, 0.42)),
-         lens=(30, 33), roll=0, shake=0.004, still=11.3, fill=(45.0, (0.55, 0.65, 1.0)), fstop=2.8),
+         lens=(30, 33), roll=0, shake=0.004, still=11.3, fill=(70.0, (0.55, 0.65, 1.0)), fstop=2.8),
     # 8b its legs pass by the table, blood drops on the floor
-    dict(n='08b_legs', t0=12.0, t1=13.5, cam=L2((0.45, 1.5, 0.3), (0.45, 1.45, 0.3)), tgt=L2((0.3, -1.0, 0.22), (0.35, -1.0, 0.22)),
-         lens=(20, 20), roll=0, shake=0.006, still=STILL_8B, fill=(6.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    # (low floor-level by Nova's chair, looking at the moonlit open door: the legs pass and it walks out - no black frames)
+    dict(n='08b_legs', t0=12.0, t1=13.5, cam=L2((1.5, 1.62, 0.26), (1.55, 1.55, 0.28)), tgt=L2((2.3, 0.3, 0.38), (3.3, 0.5, 0.6)),
+         lens=(19, 21), roll=0, shake=0.006, still=STILL_8B, fill=(35.0, (0.55, 0.65, 1.0)), fstop=4.0),
     # 9 morning: sunlit, door hanging, empty, smears, crown on the floor
-    dict(n='09_morning', t0=13.5, t1=17.0, cam=L2((-2.3, 0.3, 1.4), (-1.85, 0.38, 1.3), 'l'), tgt=L2((2.9, 0.55, 0.8), (2.9, 0.55, 0.75)),
-         lens=(20, 22), roll=0, shake=0.002, still=15.0, fill=(0.0, (1.0, 0.9, 0.8)), fstop=5.6),
+    # crane/arc: starts low on the crown + smears, rises and swings to the creaking door in the sunbeam
+    dict(n='09_morning', t0=13.5, t1=17.0, cam=lambda u, t: Vector((-1.95, -0.25, 0.7)).lerp(Vector((-1.35, 1.05, 1.6)), 1 - (1 - u) ** 2) + Vector((0.35 * math.sin(u * math.pi), 0, 0)),
+         tgt=lambda u, t: Vector((1.55, 0.1, 0.05)).lerp(Vector((2.9, 0.55, 0.95)), smooth(u)),
+         lens=(18, 23), roll=0, shake=0.002, still=15.0, fill=(0.0, (1.0, 0.9, 0.8)), fstop=5.6),
     # 10 exterior: the cat on the roof turns to camera, eyes glint
     dict(n='10_roof_cat', t0=17.0, t1=20.0, cam=L2((0.75, -5.5, 7.65), (0.55, -5.15, 7.85)), tgt=L2((0.0, -3.8, 8.25), (0.0, -3.82, 8.3)),
-         lens=(46, 52), roll=0, shake=0.002, still=18.8, fill=(0.0, (1.0, 0.9, 0.8)), fstop=4.0),
+         lens=(46, 52), roll=0, shake=0.002, still=18.8, fill=(60.0, (1.0, 0.9, 0.8)), fstop=4.0),
     # 11 loop tail: push into the cat's eye -> pupil -> black (matches the dark opening of shot 1)
     dict(n='11_loop', t0=20.0, t1=22.0, cam=L2((CAT_EYE.x + 0.12, CAT_EYE.y - 0.75, CAT_EYE.z + 0.05), (CAT_EYE.x, CAT_EYE.y - 0.045, CAT_EYE.z), 'i'),
-         tgt=L2(CAT_EYE + Vector((0, 0, 0.0)), CAT_EYE), lens=(40, 70), roll=0, shake=0.0015, still=21.0, fill=(0.0, (1.0, 0.9, 0.8)), fstop=2.8),
+         tgt=L2(CAT_EYE + Vector((0, 0, 0.0)), CAT_EYE), lens=(40, 70), roll=0, shake=0.0015, still=21.0, fill=(6.0, (1.0, 0.9, 0.8)), fstop=2.8),
 ]
 
 def build_cameras():
@@ -1065,12 +1144,15 @@ def setup_render():
     r.fps = FPS; r.use_persistent_data = True
     scene.frame_start, scene.frame_end = 1, NF
     vs = scene.view_settings
-    try: vs.view_transform = 'AgX'; vs.look = 'AgX - Medium High Contrast'
+    try: vs.view_transform = 'AgX'
     except Exception: pass
+    for lk in ('AgX - Base Contrast', 'Medium Contrast', 'None'):   # softer toe than Medium High: no crushed blacks
+        try: vs.look = lk; break
+        except Exception: pass
     # per-shot exposure (night interior is lifted, morning held back)
     EXPO = {'01_hook': 1.1, '02_cabin': 1.1, '03_window': 0.0, '04_nova_push': 1.0, '05a_candle': -1.0, '05b_handle': 1.3, '06_drop': -0.5,
             '07a_lily_scream': 0.6, '07b_grin_cu': 0.5, '07c_dutch': 1.0, '08a_hide': 1.0, '08b_legs': 1.2, '09_morning': 0.8,
-            '10_roof_cat': -0.2, '11_loop': -0.1}
+            '10_roof_cat': 0.3, '11_loop': 0.0}
     def ex(t):
         cur = SHOTS[0]
         for s in SHOTS:
@@ -1090,7 +1172,7 @@ def main():
     decal('smear2', (-1.3, 1.2, 0.007), 1.2, 15, 1.9, smear=True, visible=lambda t: t >= MORNING)
     decal('smear3', (2.3, 0.45, 0.007), 1.2, 16, 0.1, smear=True, visible=lambda t: t >= MORNING)
     decal('smear_wall', (2.99, 1.55, 1.15), 0.7, 17, 0.0, visible=lambda t: t >= MORNING).rotation_euler = (0, math.radians(-90), 0)
-    floor_crown()
+    floor_crown(); morning_air()
     lily, nova, zom = build_cast()
     groot, gpiv = build_grinner(); animate_grinner(groot, gpiv)
     cat = Cat(); cat.build(); cat.animate()
