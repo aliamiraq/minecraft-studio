@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'preview (1 still per shot, single job) | lookdev (creature alone, 4 stills) | draft (360x640) | full (720x1280) | native (1080x1920)'
+        description: 'preview (1 still per shot, single job) | lookdev (creature alone, 4 stills) | draft (360x640) | full (1080x1920, 60 fps) | native (same as full)'
         default: 'preview'
       shards:
-        description: 'parallel machines (6 max; preview always 1)'
+        description: 'shards (up to 18; never more than 6 run at the same time - max-parallel 6 queues the rest)'
         default: '4'
       frames:
         description: 'optional comma list of frames to render as stills (test)'
@@ -36,7 +36,7 @@ jobs:
     steps:
       - id: m
         run: |
-          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 6 ] && SH=6; [ "$SH" -lt 1 ] && SH=1
+          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 18 ] && SH=18; [ "$SH" -lt 1 ] && SH=1
           [ "${{ github.event.inputs.mode }}" = "preview" ] && SH=1
           [ "${{ github.event.inputs.mode }}" = "lookdev" ] && SH=1
           echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
@@ -82,7 +82,7 @@ jobs:
         run: |
           FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
           mkdir -p seg
-          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_${{ github.event.inputs.half }}_$(printf %03d ${{ matrix.shard }}).mp4
+          ffmpeg -y -loglevel error -framerate 60 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_${{ github.event.inputs.half }}_$(printf %03d ${{ matrix.shard }}).mp4
           rm -rf out && mkdir out && mv seg/* out/
       - uses: actions/upload-artifact@v4
         with:

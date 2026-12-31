@@ -1,4 +1,4 @@
-# EP2 "THE CAT CAME BACK" - sound design + score, 100% synthesized (numpy/scipy) + CC0 SFX (sfx-library branch).
+# EP2 "THE CAT CAME BACK" v5 (30 s) - sound design + score, 100% synthesized (numpy/scipy) + CC0 SFX (sfx-library branch).
 # Seamless loop: everything is rendered on a circular timeline (tails past 22 s wrap onto the start, drones use
 # frequencies that are whole multiples of 1/22 Hz) and the master dynamics run on the tiled signal.
 # Usage: python3 ep2/audio.py out.wav [--sfx assets/sfx]   (sfx dir = assets/sfx from branch sfx-library)
@@ -8,10 +8,20 @@ from scipy import signal
 ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--sfx', default='assets/sfx')
 ap.add_argument('--lufs', type=float, default=-11.0)
 A = ap.parse_args()
-SR = 48000; DUR = 22.0; N = int(SR * DUR); PAD = int(SR * 4)
+SR = 48000; DUR = 30.0; N = int(SR * DUR); PAD = int(SR * 4)
 L = np.zeros(N + PAD); R = np.zeros(N + PAD)
 rng = np.random.default_rng(2)
-DROP, MORNING = 8.0, 13.5
+DROP, MORNING = 8.0, 13.5          # source-time (v4 timeline) constants
+# v5: same time map as ep2/film.py (output tau -> source s). v4 FX are written in source time and placed through M(s).
+TMAP = [(0.0, 0.0), (1.0, 1.0), (3.9, 3.45), (5.0, 3.5), (5.9, 3.78), (6.04, 3.92), (6.3, 4.16), (7.0, 5.0), (8.0, 6.0), (11.0, 6.0),
+        (12.0, 7.2), (12.4, 7.2), (12.7, 7.5), (13.5, 8.0), (14.0, 8.5), (15.0, 9.2), (15.7, 9.8), (15.9, 9.95), (17.6, 10.9), (18.6, 11.3),
+        (21.2, 11.3), (21.8, 12.0), (23.0, 13.5), (25.5, 17.0), (28.5, 20.0), (30.0, 22.0)]
+def M(sv):
+    if sv <= 0: return sv
+    for (t0, s0), (t1, s1) in zip(TMAP, TMAP[1:]):
+        if s0 <= sv <= s1 and s1 > s0: return t0 + (t1 - t0) * (sv - s0) / (s1 - s0)
+    return TMAP[-1][0] + (sv - TMAP[-1][1])
+SRC_T = [False]                    # when True, add() takes source times
 CUTS = [1.0, 3.5, 5.0, 6.5, 7.2, 8.0, 8.5, 9.2, 9.8, 10.5, 12.0, 13.5, 17.0, 20.0]
 HIT0 = 6 / 30.0 - 1 / 30.0     # frame 6 of the hook
 
@@ -19,6 +29,7 @@ def tt(d): return np.arange(int(d * SR)) / SR
 def qf(f): return round(f * DUR) / DUR          # loop-periodic frequency
 def add(sig, t, g=1.0, pan=0.0, wrap=True):
     """place mono or (2,n) stereo signal at time t (s); negative t / tails wrap around the loop"""
+    if SRC_T[0]: t = M(t)
     i = int(round(t * SR))
     st = sig if sig.ndim == 2 else np.vstack([sig, sig])
     if st is sig: l, r = st[0] * g, st[1] * g
@@ -51,7 +62,7 @@ def osc(freq, d, kind='sin', ph=0.0):
 _IR = {}
 def ir(name, dur, decay, bright):
     if name not in _IR:
-        n = int(dur * SR); t = np.arange(n) / SR; r2 = np.random.default_rng(hash(name) % 1000)
+        n = int(dur * SR); t = np.arange(n) / SR; import zlib; r2 = np.random.default_rng(zlib.crc32(name.encode()) % 1000)
         irs = []
         for c in range(2):
             x = r2.standard_normal(n) * np.exp(-t * decay)
@@ -84,17 +95,17 @@ f0 = qf(36.0)
 sub = (np.sin(2 * np.pi * f0 * T_) + 0.5 * np.sin(2 * np.pi * qf(f0 * 1.5 + 0.1) * T_) + 0.35 * np.sin(2 * np.pi * qf(f0 * 2.01) * T_)
        + 0.25 * np.sin(2 * np.pi * qf(54.5) * T_ + 1.3 * np.sin(2 * np.pi * qf(0.27) * T_)))
 sub = np.tanh(1.4 * sub) * (0.75 + 0.25 * np.sin(2 * np.pi * qf(0.18) * T_))
-g_sub = curve([(0, .55), (1.0, .32), (3.5, .38), (6.4, .55), (6.5, .07), (7.2, .1), (7.95, .75), (8.0, 1.0), (10.5, .8), (13.4, .7),
-               (13.5, .1), (17, .12), (19.9, .25), (21.0, .55), (22, .55)])
+g_sub = curve([(0, .55), (1.0, .32), (5.0, .38), (7.0, .45), (9.0, .5), (10.6, .66), (11.0, .07), (12.0, .1), (13.45, .75), (13.5, 1.0), (18.0, .8),
+               (19.3, .95), (21.2, .8), (22.9, .7), (23.0, .1), (25.5, .12), (28.4, .25), (29.2, .55), (30, .55)])
 add(sub * g_sub * 0.7, 0)
 # dark pad: detuned saws (minor 2nd cluster), lowpassed - tension that climbs to the drop
 pad = np.zeros(N)
 for f, ph in ((qf(73.4), 0), (qf(77.8), 1), (qf(110.0), 2), (qf(116.5), 3), (qf(146.8), 4)):
     pad += osc(f * (1 + 0.003 * np.sin(2 * np.pi * qf(0.13) * T_ + ph)), DUR, 'saw', ph)
 pad_dark = lp(pad, 380); pad_open = lp(pad, 1500)
-g_pad = curve([(0, .0), (1.0, .05), (3.5, .1), (5.0, .16), (6.4, .22), (6.5, .0), (7.2, .03), (7.98, .34), (8.0, 0), (10.5, 0),
-               (10.6, .1), (13.4, .14), (13.5, 0), (22, 0)])
-g_open = curve([(0, 0), (5.0, 0), (7.98, 1.0), (8.0, 0), (22, 0)])
+g_pad = curve([(0, .0), (1.0, .05), (5.0, .1), (7.0, .16), (9.0, .2), (10.9, .26), (11.0, .0), (12.0, .03), (13.48, .34), (13.5, 0), (17.6, 0),
+               (17.7, .1), (22.9, .14), (23.0, 0), (30, 0)])
+g_open = curve([(0, 0), (7.0, 0), (13.48, 1.0), (13.5, 0), (30, 0)])
 add(pad_dark * g_pad * (1 - g_open) * 0.12 + pad_open * g_pad * g_open * 0.10, 0, pan=0)
 # 2) rain bed: muffled indoors, opens at the window shot and when the door is gone; none in the morning
 rn = noise(DUR)
@@ -102,35 +113,37 @@ rain_open = hp(lp(rn, 2200, 4), 250) * 0.5   # v2: darker rain, no high hiss ban
 rain_muff = lp(rn, 650, 4) * 1.8
 # droplet ticks on the roof/glass
 for i in range(500):
-    t = rng.uniform(0, MORNING)
+    t = rng.uniform(0, 22.9)
     k = np.exp(-tt(0.02) * 300) * np.sin(2 * np.pi * rng.uniform(1800, 4500) * tt(0.02))
     j = int(t * SR); rain_open[j:j + len(k)] += k * rng.uniform(0.02, 0.08) * (j + len(k) < N)
-g_muff = curve([(0, 0), (0.2, .55), (1.0, .5), (3.4, .5), (3.6, .35), (5.0, .45), (6.45, .35), (6.55, .06), (7.2, .1), (8.0, .2), (8.01, .1), (13.45, .1), (13.5, 0), (21.9, 0), (22, 0)])
-g_ropen = curve([(0, 0), (0.25, 0.05), (3.4, .04), (3.6, .32), (4.9, .3), (5.1, .05), (6.5, .03), (7.99, .03), (8.0, .55), (8.5, .4), (10.5, .4),
-                 (12.0, .3), (13.45, .3), (13.5, 0), (22, 0)])
+g_muff = curve([(0, 0), (0.2, .55), (1.0, .5), (4.9, .5), (5.1, .35), (7.0, .45), (8.4, .38), (10.9, .35), (11.05, .06), (12.0, .1), (13.5, .2), (13.51, .1),
+                 (22.95, .1), (23.0, 0), (30, 0)])
+g_ropen = curve([(0, 0), (0.25, 0.05), (4.9, .04), (5.1, .32), (6.9, .3), (7.1, .05), (8.3, .05), (8.6, .2), (10.4, .18), (10.9, .05), (13.49, .03), (13.5, .55),
+                 (14.0, .4), (17.6, .4), (21.8, .3), (22.95, .3), (23.0, 0), (30, 0)])
 rs = np.vstack([rain_open, np.roll(rain_open, 1777)])
 add(np.vstack([rain_muff * g_muff + rs[0] * g_ropen * 0.35, np.roll(rain_muff, 911) * g_muff + rs[1] * g_ropen * 0.35]) * 0.22, 0)
 # 3) candle crackle (1.0 - 8.0), louder in the candle close-up
-g_cand = curve([(0, .3), (1.0, .55), (6.4, .55), (6.5, .6), (7.2, .45), (7.99, .7), (8.0, 0), (22, 0)])
+g_cand = curve([(0, .3), (1.0, .55), (10.9, .55), (11.0, .7), (12.0, .5), (13.48, .7), (13.5, 0), (30, 0)])
 cr = np.zeros(N)
-for i in range(140):
-    t = rng.uniform(0.05, 7.98); j = int(t * SR); d = rng.uniform(0.002, 0.012)
+for i in range(200):
+    t = rng.uniform(0.05, 13.48); j = int(t * SR); d = rng.uniform(0.002, 0.012)
     k = noise(d) * np.exp(-tt(d) * rng.uniform(300, 900)); cr[j:j + len(k)] += k * rng.uniform(0.1, 1.0) ** 2
 cr = bp(cr, 700, 3500)   # + soft flame flutter
 add(cr * g_cand * 0.14, 0, pan=0.25)
 # 4) morning: warm air + birds
 air = bp(noise(DUR), 120, 600) * 0.5
-g_air = curve([(0, 0), (MORNING - 0.01, 0), (MORNING + 0.4, .55), (19.8, .5), (21.3, .1), (22, 0)])
+g_air = curve([(0, 0), (22.99, 0), (23.4, .55), (28.3, .5), (29.4, .1), (30, 0)])
 add(np.vstack([air, np.roll(air, 3001)]) * g_air * 0.12, 0)
 def bird(t, pan, base, n=4):
     for k in range(n):
         d = rng.uniform(0.05, 0.11); x = tt(d)
         f = base * (1 + 0.5 * np.sin(np.pi * x / d)) * rng.uniform(0.9, 1.1) + 300 * np.sin(2 * np.pi * 38 * x)
         add(osc(f, d) * np.sin(np.pi * x / d) ** 2 * 0.09, t + k * rng.uniform(0.09, 0.15), pan=pan)
-for t in np.arange(MORNING + 0.3, 21.2, 0.55):
+for t in np.arange(23.3, 29.2, 0.5):
     if rng.random() < 0.75: bird(t + rng.uniform(0, 0.3), rng.uniform(-0.8, 0.8), rng.uniform(2600, 4200), rng.integers(2, 6))
 
-# =================================================================== MUSIC: music-box motif for the cat
+# =================================================================== MUSIC: music-box motif for the cat (v4 times = source, mapped by M)
+SRC_T[0] = True
 def mbox(freq, d=1.6, g=1.0):
     x = tt(d); s = np.zeros(len(x))
     for h, a, dec in ((1, 1, 3.5), (2.76, .35, 7), (5.4, .2, 12), (8.93, .1, 18)):
@@ -321,17 +334,65 @@ for k in range(4):
     x = tt(0.09); lk = bp(noise(0.09), 900, 3200) * np.sin(np.pi * x / 0.09) ** 2 + np.sin(2 * np.pi * (520 - 200 * x / 0.09) * x) * np.exp(-x * 40) * 0.3
     add(verb(lk * 0.06, 'out', 0.25), t_l, pan=0.0)
 sfx('cat/cat_meows_-_food_time_11.ogg', 18.3, 0.1, speed=0.75, pan=0.0, space='out', wet=0.5)
-# --- loop tail: reverse swell (reversed hit + noise riser) that resolves exactly into the HIT on f6
-d = 22.0 - 20.35 + HIT0
+SRC_T[0] = False
+# =================================================================== v5 NEW SFX (output time)
+# Lily walks to the window: three soft wooden steps + a floor creak, a breath at the glass
+for k, ts in enumerate((8.18, 8.4, 8.6)):
+    sfx('impact/footstep_wood_00%d.ogg' % (k + 1), ts, 0.28, speed=0.9, pan=-0.45, space='cabin', wet=0.3)
+sfx('wood_metal/wood_squeak_02.ogg', 8.65, 0.14, speed=0.55, pan=-0.4, space='cabin', wet=0.5)
+br = bp(noise(0.5), 300, 1800) * np.sin(np.pi * tt(0.5) / 0.5) ** 2; add(br * 0.08, 8.7, pan=-0.4)
+# glass SCRATCH: three long nail strokes on the pane before the slap (5.25-5.9), glassy squeal + grit
+for k, (t0_, d_) in enumerate(((5.22, 0.26), (5.5, 0.22), (5.72, 0.17))):
+    x = tt(d_); f = (2600 + 900 * k) * (1 - 0.25 * x / d_) * (1 + 0.02 * np.sin(2 * np.pi * 47 * x)) + rng.normal(0, 60, len(x))
+    sc_ = bp(osc(f, d_, 'saw'), 1500, 6500) * (0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 23 * x)))
+    sc_ += bp(noise(d_), 2500, 7000) * 0.25
+    sc_ *= np.sin(np.pi * x / d_) ** 0.5
+    add(verb(sc_ * 0.07, 'cabin', 0.3), t0_, pan=0.25)
+# the CAT-GRINNER LOOK (9-11): rising glassy cluster + sub swell, the cat's low growl, a wet breath on the glass,
+# and a sharp sting on the red slit flash (10.65)
+x = tt(2.0); cl = sum(np.sin(2 * np.pi * f_ * x) for f_ in (311.1, 329.6, 349.2)) * (x / 2.0) ** 2
+add(verb(cl * 0.045, 'big', 0.6), 9.0, pan=-0.1)
+add(np.sin(2 * np.pi * 41.2 * x) * (x / 2.0) ** 1.5 * 0.35, 9.0)
+x = tt(1.4); growl = lp(noise(1.4), 260) * (0.55 + 0.45 * np.sin(2 * np.pi * 27 * x)) * np.sin(np.pi * x / 1.4) ** 1.5
+add(growl * 0.55, 9.15, pan=0.3)
+sfx('creature/monster_04.ogg', 9.75, 0.25, speed=0.6, pan=-0.3, space='out', wet=0.5, lpf=1500)
+x = tt(1.8)
+sting = sum(np.sin(2 * np.pi * NOTE(91) * h * x) * np.exp(-x * (5 + 3 * h)) / h for h in (1, 2.02, 2.99))
+add(verb(sting * 0.16, 'big', 0.5), 10.65, pan=0.1)
+boom(10.65, 0.55, 95, 30, 1.4)
+# candle gutters (11-12): three flame flutters / near-outs
+for tg_ in (11.17, 11.52, 11.86):
+    x = tt(0.25); fl_ = bp(noise(0.25), 150, 1200) * np.exp(-x * 9); add(fl_ * 0.2, tg_, pan=-0.1)
+# cat crouch (12-12.4): low growl + tail swish
+x = tt(0.45); add(lp(noise(0.45), 300) * (0.6 + 0.4 * np.sin(2 * np.pi * 30 * x)) * np.sin(np.pi * x / 0.45) * 0.4, 12.0, pan=0.4)
+whoosh(12.3, 0.18, 0.15, pan=0.45)
+# UNDER-TABLE PEEK (18.6-21.2): fast scuttle to the table, table creak, close wet breathing, the face lowers into view
+# (sub drop + wet squelch of the grin), a hard hit on the over-the-shoulder cut, held-breath heartbeat, scuttle away
+claws(18.62, 19.15, 0.5, pan0=0.6, pan1=0.0, rate=0.05)
+sfx('wood_metal/wood_squeak_01.ogg', 19.15, 0.3, speed=0.7, pan=0.0, space='cabin', wet=0.35)
+for k in range(5):
+    br = bp(noise(0.4), 250, 1500) * np.sin(np.pi * tt(0.4) / 0.4) ** 2
+    add(br * 0.12, 19.25 + k * 0.38, pan=0.05)
+x = tt(1.2); drop_ = np.sin(2 * np.pi * (70 * np.exp(-x * 2) + 28) * x) * np.exp(-x * 1.6)
+add(drop_ * 0.7, 19.3)
+splat(19.35, 0.35, pan=0.0, lpf=1600)
+boom(19.6, 1.0, 120, 28, 1.8, 'cabin')
+screech(19.62, 0.4, 0.6, 1500, 1.2, pan=-0.1)
+for k in range(6): heartbeat(19.8 + k * 0.33, 1.1)
+claws(20.85, 21.25, 0.4, pan0=0.0, pan1=0.7, rate=0.05)
+whoosh(9.0, 0.22, 0.18, pan=0.2); whoosh(18.6, 0.25, 0.3, pan=-0.2)
+# --- loop tail: reverse swell (reversed hit + noise riser) that resolves exactly into the HIT on the hook (frame-6 time)
+T_SW = M(20.35)
+d = DUR - T_SW + HIT0
 x = tt(d); riser = bp(noise(d), 150, 2500) * (x / d) ** 4 * 0.4
 revhit = load('impact/impactwood_heavy_000.ogg', 0.7); revhit = verb(revhit, 'big', 0.7)[0][::-1]
 sw = osc(60 * 2 ** (3.5 * (x / d) ** 3), d, 'saw') * (x / d) ** 3
 swell = riser * 0.5 + bp(sw, 60, 3000) * 0.18
 swell[-len(revhit):] += revhit[-len(swell):] * 0.8 if len(revhit) <= len(swell) else revhit[-len(swell):] * 0.8
 swell[-int(0.012 * SR):] *= np.linspace(1, 0, int(0.012 * SR))
-add(swell, 20.35, g=0.9)
+add(swell, T_SW, g=0.9)
 ssub = np.sin(2 * np.pi * 36 * x) * (x / d) ** 2
-add(ssub * 0.25, 20.35)
+add(ssub * 0.25, T_SW)
 
 # =================================================================== fold the tail back to the start (seamless loop)
 L[:PAD] += L[N:N + PAD]; R[:PAD] += R[N:N + PAD]
@@ -380,13 +441,38 @@ def master(x, gain):
     t3 = np.concatenate([x, x, x], 1) * gain        # circular processing so the loop point stays seamless
     t3 = compress(t3, -16, 1.8, 0.02, 0.25)
     t3 = np.tanh(t3 * 1.15) / 1.15                  # gentle saturation
-    for _ in range(2): t3 = limiter(t3, -1.4)
+    for _ in range(2): t3 = limiter(t3, -2.9)
     return t3[:, N:2 * N]
 g = 1.0
 for it in range(10):
     Y = master(X, g); I, tp = lufs(Y)
     print('iter', it, 'gain %.3f' % g, 'I %.2f LUFS' % I, 'TP %.2f dBTP' % tp, flush=True)
-    if abs(I - A.lufs) < 0.3 and tp <= -1.0: break
+    if abs(I - A.lufs) < 0.3 and tp <= -2.6: break
     g *= 10 ** ((A.lufs - I) / 20 * 1.15)
+# AAC encoders overshoot on a hard transient at sample 0 (no pre-roll); a 40 ms soft duck at the very start keeps the
+# encoded true peak under -1 dBTP while the loop seam stays inaudible
+dk = np.ones(Y.shape[1]); nd = int(0.04 * SR); dk[:nd] = 0.55 + 0.45 * np.sin(np.linspace(0, np.pi / 2, nd)) ** 2
+Y = Y * dk
+# AAC-safe pass: encode -> decode -> find blocks whose decoded true peak exceeds -1.3 dBTP -> local smooth gain dip -> repeat
+def aac_peaks(x):
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        wav(td + '/a.wav', x)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', td + '/a.wav', '-c:a', 'aac', '-b:a', '256k', td + '/a.m4a'], check=True)
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', td + '/a.m4a', '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
+    d = np.frombuffer(raw, np.float32).reshape(-1, 2)[:x.shape[1]]
+    up = signal.resample_poly(d, 4, 1, axis=0); pk = np.abs(up).max(1).reshape(-1, 4).max(1)
+    out = np.zeros(x.shape[1]); out[:len(pk)] = pk[:x.shape[1]]; return out
+for it in range(6):
+    pk = aac_peaks(Y); lim = 10 ** (-1.3 / 20)
+    print('aac pass', it, 'decoded TP %.2f dBTP' % (20 * np.log10(pk.max() + 1e-9)), flush=True)
+    if pk.max() <= lim: break
+    need = np.maximum(1.0, pk / lim * 1.02)
+    blk = int(0.01 * SR); nb = len(need) // blk
+    bm = np.concatenate([need[:nb * blk].reshape(nb, blk).max(1), [need[nb * blk:].max() if len(need) > nb * blk else 1.0]])
+    env = np.repeat(bm, blk)[:len(need)]
+    env = np.maximum(env, np.convolve(env, np.ones(int(0.03 * SR)) / int(0.03 * SR), 'same'))
+    env = np.convolve(env, np.hanning(int(0.012 * SR)) / np.hanning(int(0.012 * SR)).sum(), 'same')
+    Y = Y / np.maximum(1.0, env)
 wav(A.out, Y)
 print('wrote', A.out, 'I=%.2f LUFS TP=%.2f dBTP' % (I, tp))

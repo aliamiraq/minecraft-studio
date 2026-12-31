@@ -1,4 +1,8 @@
-# EPISODE 2 - "THE CAT CAME BACK" - 22 s vertical (9:16) Minecraft-style horror short, 100% code (Blender bpy).
+# EPISODE 2 - "THE CAT CAME BACK" v5 - 30 s vertical (9:16) at a REAL 60 fps, Minecraft-style horror short, 100% code (Blender bpy).
+# v5: the v4 22 s story timeline ("source time" s) is re-timed onto 30 s of output time (tau) by the TMAP time map; new
+# beats (cat watching, Lily at the window, the cat-grinner look, the cat's crouch, the grinner peering under the table)
+# are holds in source time with their own motion driven by the real clock RT(). Rain, shake, drips, flicker and exposure
+# run on the real clock so nothing reads as accidental slow motion. Creature = GRINNER v7 (smooth mustard, subdivided).
 # Usage: blender -b -P ep2/film.py -- --mode preview|draft|full|native --shard 0 --shards 6 --out out [--frames 1,2] [--half all|0|1]
 # v4: ONE monster (the GRINNER v6, ep2/grinner_geo.py: faceted emaciated olive-green humanoid on a joint rig),
 # blocky-cube blood pass, the cat opens the door. --mode lookdev renders the creature alone (4 stills).
@@ -22,11 +26,35 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 RND = random.Random(7)
 P = 1 / 16.0
-FPS = 30
-DURATION = 22.0
-NF = int(DURATION * FPS)          # 660
-DROP = 8.0
+FPS = 60
+DURATION = 30.0
+NF = int(DURATION * FPS)          # 1800 (real 60 fps)
+DROP = 8.0                        # source-time constants (v4 timeline)
 MORNING = 13.5
+# ---- time map: output time tau (s) -> source time s (v4 timeline). Flat segments are holds (new beats).
+TMAP = [(0.0, 0.0), (1.0, 1.0), (3.9, 3.45), (5.0, 3.5), (5.9, 3.78), (6.04, 3.92), (6.3, 4.16), (7.0, 5.0), (8.0, 6.0), (11.0, 6.0),
+        (12.0, 7.2), (12.4, 7.2), (12.7, 7.5), (13.5, 8.0), (14.0, 8.5), (15.0, 9.2), (15.7, 9.8), (15.9, 9.95), (17.6, 10.9), (18.6, 11.3),
+        (21.2, 11.3), (21.8, 12.0), (23.0, 13.5), (25.5, 17.0), (28.5, 20.0), (30.0, 22.0)]
+def SRC(tau):
+    if tau <= 0: return 0.0
+    for (t0, s0), (t1, s1) in zip(TMAP, TMAP[1:]):
+        if tau < t1: return s0 + (s1 - s0) * (tau - t0) / (t1 - t0)
+    return TMAP[-1][1] + (tau - TMAP[-1][0])
+def TAU_OF(sv):
+    """first output time at which source time reaches sv"""
+    if sv <= 0: return sv
+    for (t0, s0), (t1, s1) in zip(TMAP, TMAP[1:]):
+        if s0 <= sv <= s1 and s1 > s0: return t0 + (t1 - t0) * (sv - s0) / (s1 - s0)
+    return TMAP[-1][0] + (sv - TMAP[-1][1])
+CTX = {'tau': 0.0, 'f': None}
+def RT(): return CTX['tau']                        # real (output) clock of the frame being baked
+def since(sv): return max(0.0, RT() - TAU_OF(sv))  # real seconds since source time sv was reached
+BEATS = [('catwatch', 3.9, 5.0), ('lilywin', 8.0, 9.0), ('look', 9.0, 11.0), ('crouch', 12.0, 12.4), ('peer', 18.6, 21.2)]
+def BEAT(tau=None):
+    tau = RT() if tau is None else tau
+    for n_, a_, b_ in BEATS:
+        if a_ <= tau < b_: return n_
+    return None
 PARK = (0.0, 0.0, -80.0)
 
 def F(t): return int(round(t * FPS)) + 1
@@ -59,8 +87,8 @@ def noise1(t, seed, freqs=(1.3, 2.9, 6.1)):
     return s / 1.8
 
 ALLF = list(range(1, NF + 1))
-def bake(idb, path, idx, fn, interp='LINEAR', frames=None):
-    """write one key per frame from fn(t)"""
+def bake(idb, path, idx, fn, interp='LINEAR', frames=None, real=False):
+    """write one key per output frame from fn(source time) (fn(real time) with real=True); CTX holds the real clock"""
     frames = frames or ALLF
     ad = idb.animation_data or idb.animation_data_create()
     if ad.action is None: ad.action = bpy.data.actions.new(idb.name + '_act')
@@ -69,21 +97,25 @@ def bake(idb, path, idx, fn, interp='LINEAR', frames=None):
     n0 = len(fc.keyframe_points)
     fc.keyframe_points.add(len(frames))
     co = []
-    for f in frames: co += [float(f), float(fn(T(f)))]
+    for f in frames:
+        CTX['tau'] = T(f); CTX['f'] = f
+        co += [float(f), float(fn(T(f) if real else SRC(T(f))))]
+    CTX['f'] = None
     kps = fc.keyframe_points
     for j, f in enumerate(frames):
         kp = kps[n0 + j]; kp.co = (co[2 * j], co[2 * j + 1]); kp.interpolation = interp
     fc.update()
 
-def bake_vec(ob, path, fn, n=3, interp='LINEAR', frames=None, deg=False):
+def bake_vec(ob, path, fn, n=3, interp='LINEAR', frames=None, deg=False, real=False):
     cache = {}
     def comp(i):
         def g(t):
-            if t not in cache: cache[t] = fn(t)
-            v = cache[t][i]
+            k = CTX['f']
+            if k not in cache: cache[k] = fn(t)
+            v = cache[k][i]
             return math.radians(v) if deg else v
         return g
-    for i in range(n): bake(ob, path, i, comp(i), interp, frames)
+    for i in range(n): bake(ob, path, i, comp(i), interp, frames, real)
 
 def hide_when(ob, visible_fn):
     bake(ob, 'hide_render', 0, lambda t: 0.0 if visible_fn(t) else 1.0, 'CONSTANT')
@@ -142,7 +174,7 @@ def tex_jeans(base, seed=4):
         if x in (0, 15): k *= 0.7
         return shade(base, k)
     return f
-def tex_splat(n=48, seed=1, smear=False):
+def tex_splat(n=48, seed=1, smear=False, deep=False):
     rr = random.Random(seed); blobs = [(n / 2, n / 2, n * 0.22)]
     for _ in range(14):
         a = rr.uniform(0, 6.28); d = rr.uniform(n * 0.18, n * 0.46)
@@ -152,7 +184,7 @@ def tex_splat(n=48, seed=1, smear=False):
         blobs.append((n / 2 + d * math.cos(a), n / 2 + d * math.sin(a), rr.uniform(4, 7)))
     if smear:   # long drag streak (stylised, blocky)
         for i in range(10): blobs.append((n * 0.1 + i * n * 0.08, n / 2 + rr.uniform(-2, 2), rr.uniform(3, 5)))
-    red, dk = srgb('#8a0b0b'), srgb('#420404')
+    red, dk = (srgb('#7e0000'), srgb('#330000')) if deep else (srgb('#8a0b0b'), srgb('#420404'))
     def f(x, y):
         for (bx, by, r) in blobs:
             if (x + .5 - bx) ** 2 + (y + .5 - by) ** 2 < r * r:
@@ -498,10 +530,10 @@ def build_door():
     rx = Tr([(0, 0, 'c'), (MORNING, 11, 'c'), (22, 11)])
     def rzm(t):
         if t < MORNING: return rz(t)
-        u = t - MORNING   # hanging door creaks: slow pendulum swing that keeps going through the shot
+        u = since(MORNING)   # hanging door creaks (real clock): slow pendulum swing that keeps going through the shot
         return rz(t) + 9.0 * math.sin(u * 2 * math.pi / 2.4 + 0.6) * (0.75 + 0.25 * math.cos(u * 1.3))
     bake(piv, 'rotation_euler', 2, lambda t: math.radians(rzm(t)))
-    bake(piv, 'rotation_euler', 0, lambda t: math.radians(rx(t) + (1.5 * math.sin((t - MORNING) * 2.6) if t >= MORNING else 0)))
+    bake(piv, 'rotation_euler', 0, lambda t: math.radians(rx(t) + (1.5 * math.sin(since(MORNING) * 2.6) if t >= MORNING else 0)))
     bake(piv, 'location', 2, lambda t: -0.1 if t >= MORNING else 0.0, 'CONSTANT')
     hr = Tr([(0, 0, 'c'), (7.46, 0, 'o'), (7.52, 8), (7.82, 52, 'c'), (DROP, 0, 'c'), (22, 0)])
     bake(hp, 'rotation_euler', 0, lambda t: math.radians(hr(t) + (2.0 * math.sin(t * 50) if 7.5 < t < 7.95 else 0)))
@@ -517,7 +549,7 @@ def splinters():
         spin = Vector((rng.uniform(-15, 15), rng.uniform(-15, 15), rng.uniform(-15, 15)))
         def pos(t, p0=p0, v=v):
             if t < DROP: return PARK
-            dt = min(t - DROP, 1.2)
+            dt = min(since(DROP), 1.2)
             p = p0 + v * dt + Vector((0, 0, -4.9 * dt * dt))
             if p.z < 0.03:
                 # settle on the floor
@@ -525,15 +557,15 @@ def splinters():
                 p = p0 + v * tl + Vector((0, 0, -4.9 * tl * tl)); p.z = 0.03
             return tuple(p) if t < MORNING else (p.x, p.y, 0.03)
         bake_vec(ob, 'location', pos)
-        bake_vec(ob, 'rotation_euler', lambda t, s=spin: tuple(s * min(max(t - DROP, 0), 0.9)))
+        bake_vec(ob, 'rotation_euler', lambda t, s=spin: tuple(s * (min(since(DROP), 0.9) if t >= DROP else 0.0)))
         obs.append(ob)
 
-def decal(name, loc, size, seed, rotz=0.0, smear=False, visible=None):
-    img = make_img('splat_' + name, 48, tex_splat(48, seed, smear))
+def decal(name, loc, size, seed, rotz=0.0, smear=False, visible=None, deep=False):
+    img = make_img('splat_' + name, 48, tex_splat(48, seed, smear, deep))
     m = bpy.data.materials.new('splat_' + name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
     it = nt.nodes.new('ShaderNodeTexImage'); it.image = img; it.interpolation = 'Closest'
     nt.links.new(it.outputs['Color'], b.inputs['Base Color']); nt.links.new(it.outputs['Alpha'], b.inputs['Alpha'])
-    b.inputs['Roughness'].default_value = 0.12
+    b.inputs['Roughness'].default_value = 0.32 if deep else 0.12
     me = bpy.data.meshes.new(name); s = size / 2
     me.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)])
     uvl = me.uv_layers.new()
@@ -555,7 +587,7 @@ def rain():
         for k in range(2): rn.box(x, y, rr.uniform(0, 12), 0.006, 0.006, rr.uniform(0.18, 0.35), mat)
         n += 1
     ob = rn.build('rain')
-    bake(ob, 'location', 2, lambda t: -((t * 9.0) % 6.0) if t < MORNING else -200.0)
+    bake(ob, 'location', 2, lambda t: -((RT() * 9.0) % 6.0) if t < MORNING else -200.0)
     spl = MB(); sm = flat('splash', (0.7, 0.8, 1.0), 0.1, emit=0.8)
     for i in range(260):
         x, y = rr.uniform(-6, 9), rr.uniform(-4, 10)
@@ -616,8 +648,10 @@ class Cat:
     def animate(self):
         CR = Vector((CRATE_P[0], CRATE_P[1], 0.8)); HANG = Vector((3.0, 0.78, 0.69))
         J0, J1, PULL0, PULL1 = 7.22, 7.46, 7.5, 7.82
+        def crouch():   # anticipation before the leap (crouch beat)
+            return smooth((RT() - 12.0) / 0.25) * (1 - smooth((RT() - 12.38) / 0.06))
         def loc(t):
-            if t < J0: return tuple(CR)
+            if t < J0: return tuple(CR + Vector((0.03, 0.0, -0.035)) * crouch())
             if t < J1:   # leap from the crate up to the door lever
                 u = (t - J0) / (J1 - J0); p = CR.lerp(HANG, u); p.z += 0.42 * 4 * u * (1 - u); return tuple(p)
             if t < DROP:
@@ -625,105 +659,105 @@ class Cat:
             if t < 17.0: return PARK
             return CAT_ROOF
         bake_vec(self.root, 'location', loc)
+        def look_w():   # the cat turns on the crate to face the window (look beat)
+            return smooth((RT() - 9.0) / 0.3) * (1 - smooth((RT() - 11.0) / 0.3))
+        self.look_w = look_w
         def rot(t):
-            if t < J0: return (0, 0, 150)
+            if t < J0: return (-6 * crouch(), 0, 150 - 90 * look_w() + 14 * crouch())
             if t < J1: u = smooth((t - J0) / (J1 - J0)); return (90 * u, 0, mix(150, 270, u))
             if t < DROP: return (90, 0, 270 + 6 * math.sin(t * 11))
             return (0, 0, 180)
         bake_vec(self.root, 'rotation_euler', rot, deg=True)
-        pitch = Tr([(0, -32), (5.2, -32, 'o'), (5.55, 14), (J0 - 0.12, 14, 'o'), (J0, -10), (J1, 20), (DROP, 20, 'c'), (17, -38), (18.25, -38, 'o'), (18.5, 0), (22, 0)])
-        yaw = Tr([(0, 0), (5.2, 0, 'o'), (5.6, -38), (J0 - 0.15, -38, 'o'), (J0, 10), (J1, -55), (DROP, -55, 'c'), (17.0, 0), (22, 0)])
+        # v5: awake from the first frame, watching the girls (no sleeping), small real-clock head tracking
+        pitch = Tr([(0, 12), (J0 - 0.12, 14, 'o'), (J0, -10), (J1, 20), (DROP, 20, 'c'), (17, -30), (18.25, -30, 'o'), (18.5, 0), (22, 0)])
+        yaw = Tr([(0, -38), (J0 - 0.15, -38, 'o'), (J0, 10), (J1, -55), (DROP, -55, 'c'), (17.0, 0), (22, 0)])
         roll = Tr([(0, 0), (18.3, 0, 'o'), (18.6, -8), (19.6, -8), (20.0, 0), (22, 0)])
-        lick = lambda t: (7 * math.sin((t - 17.0) * 2 * math.pi * 3.2) if 17.0 <= t < 18.2 else 0.0)
-        bake(self.head, 'rotation_euler', 0, lambda t: math.radians(pitch(t) + lick(t)))
-        bake(self.head, 'rotation_euler', 2, lambda t: math.radians(yaw(t)))
+        lick = lambda t: (7 * math.sin(since(17.0) * 2 * math.pi * 3.2) if 17.0 <= t < 18.2 else 0.0)
+        track = lambda t: (4 * noise1(RT() * 0.45, 91) if t < J0 else 0.0)
+        bake(self.head, 'rotation_euler', 0, lambda t: math.radians(pitch(t) + lick(t) + 0.5 * track(t) + 10 * crouch()))
+        bake(self.head, 'rotation_euler', 2, lambda t: math.radians(yaw(t) + track(t) + 11 * look_w()))
         bake(self.head, 'rotation_euler', 1, lambda t: math.radians(roll(t)))
         # paw: reaches up for the lever on the leap, licked on the roof
-        paw = Tr([(0, 0), (J0, 0, 'o'), (J1, 88), (DROP, 88, 'c'), (17.0, 118), (18.2, 118, 'o'), (18.45, 0), (22, 0)])
-        bake(self.paw, 'rotation_euler', 0, lambda t: math.radians(paw(t) + (4 * math.sin((t - 17) * 20) if 17 <= t < 18.2 else 0)))
+        # v5: bloody paw raised higher on the roof so it clears the roof edge
+        paw = Tr([(0, 0), (J0, 0, 'o'), (J1, 88), (DROP, 88, 'c'), (17.0, 142), (18.2, 142, 'o'), (18.45, 0), (22, 0)])
+        bake(self.paw, 'rotation_euler', 0, lambda t: math.radians(paw(t) + (4 * math.sin(since(17.0) * 20) if 17 <= t < 18.2 else 0)))
         paw2 = Tr([(0, 0), (J0, 0, 'o'), (J1, 92), (DROP, 92, 'c'), (17.0, 0), (22, 0)])
         bake(self.paw2, 'rotation_euler', 0, lambda t: math.radians(paw2(t)))
         bake(self.paw, 'rotation_euler', 2, lambda t: math.radians(-25 if 17.0 <= t < 18.45 else 0))
         hide_when(self.pawblood, lambda t: t >= 17.0)
         hide_when(self.mouthblood, lambda t: t >= 17.0)
-        hide_when(self.tongue, lambda t: 17.0 <= t < 18.2 and math.sin((t - 17.0) * 2 * math.pi * 3.2) > 0.1)
-        hide_when(self.redslit, lambda t: 18.4 <= t < 19.85)
+        hide_when(self.tongue, lambda t: 17.0 <= t < 18.2 and math.sin(since(17.0) * 2 * math.pi * 3.2) > 0.1)
+        hide_when(self.redslit, lambda t: 18.4 <= t < 19.85 or 10.65 <= RT() < 10.8)      # + short red slit flash at the look
         def flick(t):   # two sharp flicks while the girls are at the table
             return sum(55 * math.exp(-((t - c) / 0.09) ** 2) * math.sin((t - c) * 30 + 1.2) for c in (1.85, 2.95))
-        bake(self.tail, 'rotation_euler', 2, lambda t: math.radians(20 * math.sin(t * (1.2 if t < 5.2 else 3.5)) + flick(t)))
+        lash = lambda: 1.0 + 1.8 * look_w() + 2.5 * crouch()
+        bake(self.tail, 'rotation_euler', 2, lambda t: math.radians(20 * lash() * math.sin(RT() * (1.4 if t < 5.2 else 3.5)) + flick(t)))
         bake(self.tail, 'rotation_euler', 0, lambda t: math.radians((-10 + 25 * (math.exp(-((t - 1.85) / 0.15) ** 2) + math.exp(-((t - 2.95) / 0.15) ** 2))) if t < 5.2 else 30))
-        hide_when(self.lids, lambda t: t < 5.25)
-        glint = Tr([(0, 2.2), (5.2, 2.2, 'o'), (5.45, 9), (6.2, 3), (17, 3), (18.25, 3, 'o'), (18.45, 16), (19.2, 6), (22, 6)])
-        bake_emission(self.eye, glint)
+        BLINKS = (2.6, 6.85, 10.25, 24.2)
+        hide_when(self.lids, lambda t: any(abs(RT() - b) < 0.05 for b in BLINKS))
+        glint = Tr([(0, 3.0), (17, 3), (18.25, 3, 'o'), (18.45, 16), (19.2, 6), (22, 6)])
+        bake_emission(self.eye, lambda t: glint(t) + 5.0 * look_w() + (12.0 if 10.65 <= RT() < 10.8 else 0.0))
 
 # ------------------------------------------------------------ GRINNER v6 (ep2/grinner_geo.py on a joint-empty rig)
 def g_skin_mat():
-    """olive-green skin, not plastic: mottled olive base, grime blotches, dark crevices (AO), pores + rough bump, thin SSS"""
-    m = bpy.data.materials.new('g_skin6'); m.use_nodes = True; nt = m.node_tree; N_ = nt.nodes; L_ = nt.links
+    """v7 skin: mustard / khaki yellow-olive, smooth and slightly glossy (waxy), soft mottling, light dirt in the folds,
+    no crushed black. Albedo tuned so the lit side renders near the reference pixels (~144,107,37 lit / ~110,85,35 mid)."""
+    m = bpy.data.materials.new('g_skin7'); m.use_nodes = True; nt = m.node_tree; N_ = nt.nodes; L_ = nt.links
     bs = N_['Principled BSDF']
     tc = N_.new('ShaderNodeTexCoord')
-    n1 = N_.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 9.0; n1.inputs['Detail'].default_value = 8.0; n1.inputs['Roughness'].default_value = 0.62
+    n1 = N_.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 5.0; n1.inputs['Detail'].default_value = 4.0; n1.inputs['Roughness'].default_value = 0.5
     r1 = N_.new('ShaderNodeValToRGB'); e = r1.color_ramp.elements
-    e[0].position, e[0].color = 0.32, (*srgb('#1f2610'), 1); e[1].position, e[1].color = 0.74, (*srgb('#6f7536'), 1)
-    mid = e.new(0.52); mid.color = (*srgb('#474d22'), 1)
+    e[0].position, e[0].color = 0.3, (*srgb('#8a6626'), 1); e[1].position, e[1].color = 0.72, (*srgb('#a8812f'), 1)
+    mid = e.new(0.5); mid.color = (*srgb('#9a752b'), 1)
     L_.new(tc.outputs['Object'], n1.inputs['Vector']); L_.new(n1.outputs['Fac'], r1.inputs['Fac'])
-    # grime: big blotches of brown-black dirt
-    n2 = N_.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 3.2; n2.inputs['Detail'].default_value = 4.0
-    r2 = N_.new('ShaderNodeValToRGB'); r2.color_ramp.elements[0].position = 0.45; r2.color_ramp.elements[1].position = 0.68
+    # light dirt: soft brownish blotches (low weight)
+    n2 = N_.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 2.6; n2.inputs['Detail'].default_value = 3.0
+    r2 = N_.new('ShaderNodeValToRGB'); r2.color_ramp.elements[0].position = 0.55; r2.color_ramp.elements[1].position = 0.78
+    r2.color_ramp.elements[1].color = (0.35, 0.35, 0.35, 1)
     L_.new(tc.outputs['Object'], n2.inputs['Vector']); L_.new(n2.outputs['Fac'], r2.inputs['Fac'])
     mixg = N_.new('ShaderNodeMix'); mixg.data_type = 'RGBA'; mixg.blend_type = 'MULTIPLY'
-    mixg.inputs[7].default_value = (*srgb('#3e3220'), 1)
+    mixg.inputs[7].default_value = (*srgb('#6e5a34'), 1)
     L_.new(r2.outputs['Color'], mixg.inputs[0]); L_.new(r1.outputs['Color'], mixg.inputs[6])
-    # pores / scabs: voronoi spots darken
-    vo = N_.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 34.0
-    r3 = N_.new('ShaderNodeValToRGB'); r3.color_ramp.elements[0].position = 0.0; r3.color_ramp.elements[0].color = (0.35, 0.3, 0.26, 1)
-    r3.color_ramp.elements[1].position = 0.22; r3.color_ramp.elements[1].color = (1, 1, 1, 1)
-    L_.new(tc.outputs['Object'], vo.inputs['Vector']); L_.new(vo.outputs['Distance'], r3.inputs['Fac'])
-    mixp = N_.new('ShaderNodeMix'); mixp.data_type = 'RGBA'; mixp.blend_type = 'MULTIPLY'; mixp.inputs[0].default_value = 1.0
-    L_.new(mixg.outputs[2], mixp.inputs[6]); L_.new(r3.outputs['Color'], mixp.inputs[7])
-    # crevices: ambient occlusion darkens folds between ribs, sockets, joints
-    ao = N_.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.08; ao.samples = 8
-    r4 = N_.new('ShaderNodeValToRGB'); r4.color_ramp.elements[0].color = (0.08, 0.07, 0.05, 1); r4.color_ramp.elements[1].position = 0.9
+    # folds: mild AO darkening only (ramp floor 0.5 so creases never go black)
+    ao = N_.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.05; ao.samples = 6
+    r4 = N_.new('ShaderNodeValToRGB'); r4.color_ramp.elements[0].color = (0.5, 0.42, 0.3, 1); r4.color_ramp.elements[1].position = 0.85
     L_.new(ao.outputs['AO'], r4.inputs['Fac'])
     mixa = N_.new('ShaderNodeMix'); mixa.data_type = 'RGBA'; mixa.blend_type = 'MULTIPLY'; mixa.inputs[0].default_value = 1.0
-    L_.new(mixp.outputs[2], mixa.inputs[6]); L_.new(r4.outputs['Color'], mixa.inputs[7])
+    L_.new(mixg.outputs[2], mixa.inputs[6]); L_.new(r4.outputs['Color'], mixa.inputs[7])
     L_.new(mixa.outputs[2], bs.inputs['Base Color'])
-    # roughness varies (oily patches), rough bump from fine noise + voronoi
-    rr_ = N_.new('ShaderNodeMapRange'); rr_.inputs['To Min'].default_value = 0.42; rr_.inputs['To Max'].default_value = 0.85
+    # waxy sheen: roughness 0.32-0.5, very fine soft bump (no grit)
+    rr_ = N_.new('ShaderNodeMapRange'); rr_.inputs['To Min'].default_value = 0.32; rr_.inputs['To Max'].default_value = 0.5
     L_.new(n2.outputs['Fac'], rr_.inputs['Value']); L_.new(rr_.outputs['Result'], bs.inputs['Roughness'])
-    n3 = N_.new('ShaderNodeTexNoise'); n3.inputs['Scale'].default_value = 70.0; n3.inputs['Detail'].default_value = 6.0
+    n3 = N_.new('ShaderNodeTexNoise'); n3.inputs['Scale'].default_value = 90.0; n3.inputs['Detail'].default_value = 2.0
     L_.new(tc.outputs['Object'], n3.inputs['Vector'])
-    bp1 = N_.new('ShaderNodeBump'); bp1.inputs['Strength'].default_value = 0.6; bp1.inputs['Distance'].default_value = 0.006
-    L_.new(n3.outputs['Fac'], bp1.inputs['Height'])
-    bp2 = N_.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value = 0.55; bp2.inputs['Distance'].default_value = 0.01
-    L_.new(vo.outputs['Distance'], bp2.inputs['Height']); L_.new(bp1.outputs['Normal'], bp2.inputs['Normal'])
-    L_.new(bp2.outputs['Normal'], bs.inputs['Normal'])
-    for k, v in (('Subsurface Weight', 0.06), ('Subsurface Scale', 0.02), ('Specular IOR Level', 0.38)):
+    bp1 = N_.new('ShaderNodeBump'); bp1.inputs['Strength'].default_value = 0.12; bp1.inputs['Distance'].default_value = 0.003
+    L_.new(n3.outputs['Fac'], bp1.inputs['Height']); L_.new(bp1.outputs['Normal'], bs.inputs['Normal'])
+    for k, v in (('Subsurface Weight', 0.12), ('Subsurface Scale', 0.03), ('Specular IOR Level', 0.55), ('Coat Weight', 0.12), ('Coat Roughness', 0.25)):
         try: bs.inputs[k].default_value = v
         except Exception: pass
-    try: bs.inputs['Subsurface Radius'].default_value = (1.0, 0.35, 0.2)
+    try: bs.inputs['Subsurface Radius'].default_value = (1.0, 0.55, 0.25)
     except Exception: pass
     return m
 
 def g_tooth_mat(name, hexc, seed):
-    """yellowed, dirty teeth: base colour with brown stain noise, slightly wet"""
+    """even off-white teeth, slightly wet, faint stain"""
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N_ = nt.nodes; L_ = nt.links; bs = N_['Principled BSDF']
-    tc = N_.new('ShaderNodeTexCoord'); nz = N_.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 60 + seed * 7; nz.inputs['Detail'].default_value = 4
-    cr = N_.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color = (*srgb('#4a3818'), 1); cr.color_ramp.elements[0].position = 0.3
-    cr.color_ramp.elements[1].color = (*srgb(hexc), 1); cr.color_ramp.elements[1].position = 0.62
+    tc = N_.new('ShaderNodeTexCoord'); nz = N_.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 40 + seed * 7; nz.inputs['Detail'].default_value = 2
+    cr = N_.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color = (*srgb('#cfc4a4'), 1); cr.color_ramp.elements[0].position = 0.25
+    cr.color_ramp.elements[1].color = (*srgb(hexc), 1); cr.color_ramp.elements[1].position = 0.6
     L_.new(tc.outputs['Object'], nz.inputs['Vector']); L_.new(nz.outputs['Fac'], cr.inputs['Fac']); L_.new(cr.outputs['Color'], bs.inputs['Base Color'])
-    bs.inputs['Roughness'].default_value = 0.42
+    bs.inputs['Roughness'].default_value = 0.3
     return m
 
 def g_materials():
     M = {'skin': g_skin_mat(),
-         'mouth': flat('g_mouth', (0.012, 0.002, 0.002), 1.0, spec=0.0),
-         'gum': flat('g_gum', srgb('#2a0304'), 0.25),
-         'socket': flat('g_socket', (0.004, 0.004, 0.003), 1.0, spec=0.0),
-         'pupil': flat('g_pupil6', (1.0, 1.0, 0.95), 0.3, emit=0.8),
-         'nail': flat('g_nail', srgb('#1f170c'), 0.35),
+         'mouth': flat('g_mouth', (0.03, 0.012, 0.01), 0.8, spec=0.1),
+         'gum': flat('g_gum', srgb('#4a1410'), 0.3),
+         'socket': flat('g_socket', (0.018, 0.013, 0.008), 0.7, spec=0.1),
+         'pupil': flat('g_pupil7', (0.85, 0.8, 0.62), 0.2, emit=0.6),
+         'nail': flat('g_nail', srgb('#3a2c14'), 0.35),
          'blood': BLOOD, 'blood_dk': BLOOD_DK}
-    for i, c in enumerate(('#b8a26a', '#9c874c', '#c4b07c', '#857040', '#6b5830')): M['tooth%d' % i] = g_tooth_mat('g_tooth%d' % i, c, i)
+    for i, c in enumerate(('#eee8d6', '#e6dfca', '#f0ead8', '#e2dac2', '#e8e1cc')): M['tooth%d' % i] = g_tooth_mat('g_tooth%d' % i, c, i)
     return M
 
 class Grinner:
@@ -737,15 +771,26 @@ class Grinner:
             self.J[jn] = e
         self.meshes = []
         for jn, P in geo.parts.items():
-            me = bpy.data.meshes.new(name + '_m_' + jn); me.from_pydata(P['v'], [], P['f']); me.update()
-            names = sorted(set(P['m']))
-            for nm in names: me.materials.append(mats[nm])
-            me.polygons.foreach_set('material_index', [names.index(nm) for nm in P['m']])
-            bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
-            skin_i = names.index('skin') if 'skin' in names else -1
-            for pl in me.polygons: pl.use_smooth = (pl.material_index == skin_i)
-            ob = bpy.data.objects.new(name + '_' + jn + '_mesh', me); scene.collection.objects.link(ob)
-            ob.parent = self.J[jn]; self.meshes.append(ob)
+            # v7: the creature body is SMOOTH (all faces smooth shaded + subdivision surface); blood stays separate,
+            # unsmoothed blocky cubes (own object, flat shading, no modifier)
+            groups = {'body': [], 'blood': []}
+            for fi, nm in enumerate(P['m']): groups['blood' if nm.startswith('blood') else 'body'].append(fi)
+            for gname, fids in groups.items():
+                if not fids: continue
+                used = sorted({v for fi in fids for v in P['f'][fi]}); remap = {v: k for k, v in enumerate(used)}
+                me = bpy.data.meshes.new(name + '_m_' + jn + '_' + gname)
+                me.from_pydata([P['v'][v] for v in used], [], [tuple(remap[v] for v in P['f'][fi]) for fi in fids]); me.update()
+                names = sorted({P['m'][fi] for fi in fids})
+                for nm in names: me.materials.append(mats[nm])
+                me.polygons.foreach_set('material_index', [names.index(P['m'][fi]) for fi in fids])
+                bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+                for pl in me.polygons: pl.use_smooth = (gname == 'body')
+                ob = bpy.data.objects.new(name + '_' + jn + '_' + gname, me); scene.collection.objects.link(ob)
+                if gname == 'body':
+                    sd = ob.modifiers.new('subd', 'SUBSURF'); sd.levels = 1; sd.render_levels = 2
+                    try: sd.boundary_smooth = 'ALL'
+                    except Exception: pass
+                ob.parent = self.J[jn]; self.meshes.append(ob)
     def set_pose(self, root_loc, root_rot, pose):
         self.J['root'].location = root_loc; self.J['root'].rotation_euler = [math.radians(a) for a in root_rot]
         for jn, _, _ in GG.JOINTS:
@@ -753,13 +798,17 @@ class Grinner:
     def bake(self, state_fn):
         cache = {}
         def st(t):
-            if t not in cache: cache[t] = state_fn(t)
-            return cache[t]
+            k = CTX['f']
+            if k not in cache: cache[k] = state_fn(t)
+            return cache[k]
         bake_vec(self.J['root'], 'location', lambda t: st(t)[0])
         bake_vec(self.J['root'], 'rotation_euler', lambda t: st(t)[1], deg=True)
         for jn, _, _ in GG.JOINTS:
             if jn == 'root': continue
-            bake_vec(self.J[jn], 'rotation_euler', (lambda j: lambda t: st(t)[2].get(j, (0, 0, 0)))(jn), deg=True)
+            if jn == 'jaw':   # v7: the grin stays CLOSED (only a faint jaw twitch survives from the v4 poses)
+                bake_vec(self.J[jn], 'rotation_euler', lambda t: (min(3.0, 0.06 * st(t)[2].get('jaw', (0, 0, 0))[0]), 0, 0), deg=True)
+            else:
+                bake_vec(self.J[jn], 'rotation_euler', (lambda j: lambda t: st(t)[2].get(j, (0, 0, 0)))(jn), deg=True)
 
 # ---- grinner timeline: (root_loc, root_rot_deg, pose) per time
 def hd_of(d):   # heading (deg) that makes the creature face direction d (rest faces -Y)
@@ -779,10 +828,10 @@ def lily_drag_dir(t):
     return d.normalized()
 _ld_cache = {}
 def lily_dir_s(t):   # smoothed drag direction (no snapping on holds)
-    k = round(t * FPS)
+    k = round(t * 240)
     if k not in _ld_cache:
         acc = Vector((0, 0, 0))
-        for j in range(-6, 7): acc += lily_drag_dir(max(9.8, min(13.5, t + j / FPS)))
+        for j in range(-6, 7): acc += lily_drag_dir(max(9.8, min(13.5, t + j / 30.0)))
         _ld_cache[k] = acc.normalized()
     return _ld_cache[k]
 
@@ -808,19 +857,24 @@ def g_ground(pose, xy, rot, lift=0.0):
     gz = GG.ground_z(W)
     return (xy[0], xy[1], -gz + lift)
 
-_g_phase = {}
+_g_phase = []
+G_PH_H = 1 / 120.0
 def g_phase_at(t):
-    """gait phase from travelled distance (forward positive, backward negative)"""
+    """gait phase from travelled distance (forward positive, backward negative), interpolated in source time"""
     if not _g_phase:
         acc = 0.0; prev = None
-        for f in range(1, NF + 2):
-            tt_ = T(f); pos = g_xy(tt_)
-            if prev is not None and pos is not None and prev[0] is not None:
+        for i in range(int((MORNING - DROP) / G_PH_H) + 3):
+            pos = g_xy(DROP + i * G_PH_H)
+            if prev is not None and pos is not None:
                 d = Vector((pos[0][0] - prev[0][0], pos[0][1] - prev[0][1], 0))
                 fwd = Vector((math.sin(math.radians(pos[1])), -math.cos(math.radians(pos[1])), 0))
                 acc += d.dot(fwd) / G_STRIDE * 2 * math.pi
-            _g_phase[f] = acc; prev = pos if pos else (None,)
-    return _g_phase.get(F(t), 0.0)
+            _g_phase.append(acc); prev = pos
+    x = (t - DROP) / G_PH_H
+    if x <= 0: return _g_phase[0]
+    i = int(x)
+    if i >= len(_g_phase) - 1: return _g_phase[-1]
+    u = x - i; return _g_phase[i] * (1 - u) + _g_phase[i + 1] * u
 
 def g_xy(t):
     """(xy, heading) for the crawling part (DROP..MORNING), else None"""
@@ -891,26 +945,86 @@ def _g_state_raw(t):
         return loc, rot, pose
     return PARK, (0, 0, 0), GG.POSES['crawl']
 
-G_ST = {}
+G_ST = {}; G_SRC = {}; _G_BUSY = [False]
+def _raw_iso(t):
+    """raw state at an arbitrary source time without disturbing the sequential IK warm starts"""
+    saved = dict(_ik_warm); _ik_warm.clear()
+    r_ = _g_state_raw(t)
+    _ik_warm.clear(); _ik_warm.update(saved); return r_
+_look_base = []
+def _g_look_base():
+    if not _look_base: _look_base.append(_raw_iso(4.75))      # pressed on the glass, hand low on the pane
+    return _look_base[0]
+PEER_HEAD = (0.05, 0.55)       # head centre just outside the table's front edge (y 0.8), below the top (z 0.86)
+def _peer_pose(extra):
+    pose = GG.pose_add(GG.POSES['crawl'], extra); rot = (0.0, 0.0, 180.0)
+    W = GG.fk(pose, (0, 0, 0), rot); hc = GG.point(W, 'head_c')
+    return g_ground(pose, (PEER_HEAD[0] - hc[0], PEER_HEAD[1] - hc[1]), rot), rot, pose
+def _g_peer(tau, A):
+    """leaves Lily, scuttles to the table, lowers its face under the edge to peer at Nova, head tilting; then back"""
+    lower = smooth((tau - 19.1) / 0.6)
+    tilt = 38 * smooth((tau - 19.3) / 0.9)
+    tw = g_twitch(tau + 5.0, 0.6)
+    P_ = _peer_pose({'neck': (65 * lower, 0, 0), 'head': (-40 * lower + tw[0], tilt + tw[1], tw[2])})
+    w = smooth((tau - 18.6) / 0.5) * (1 - smooth((tau - 20.8) / 0.4))
+    if w >= 0.999: return P_
+    (la, ra, pa), (lp_, rp, pp) = A, P_
+    pose = g_gait(GG.pose_lerp(pa, pp, w), (tau - 18.6) * 15.0, 0.9 * math.sin(math.pi * w))
+    # heading: turn to face the direction of travel first (keeps its head clear of the table), then face the table
+    ht = unwrap(hd_of((lp_[0] - la[0], lp_[1] - la[1])), ra[2])
+    hp = unwrap(rp[2], ht)
+    if w < 0.3: hd = ra[2] + (ht - ra[2]) * smooth(w / 0.3)
+    elif w < 0.7: hd = ht
+    else: hd = ht + (hp - ht) * smooth((w - 0.7) / 0.3)
+    rot = (0.0, 0.0, hd)
+    xy = (la[0] + (lp_[0] - la[0]) * w, la[1] + (lp_[1] - la[1]) * w)
+    return g_ground(pose, xy, rot), rot, pose
+def g_beat_state(tau, sv, st):
+    b = BEAT(tau)
+    if b == 'look':     # back at the glass, staring at the cat; slow curious head tilt + twitches
+        loc, rot, pose = _g_look_base()
+        tw = g_twitch(tau + 3.0, 0.5)
+        pose = GG.pose_add(pose, {'head': (tw[0], 22 * smooth((tau - 9.4) / 0.8) + tw[1], 16 * smooth((tau - 9.2) / 0.5) + tw[2])})
+        return loc, rot, pose
+    if b == 'peer': return _g_peer(tau, st)
+    return st
+def _g_precompute():
+    if G_ST or _G_BUSY[0]: return
+    _G_BUSY[0] = True
+    for f in range(1, NF + 2):
+        tau = T(f); sv = SRC(min(tau, DURATION)); k = round(sv, 6)
+        if k not in G_SRC: G_SRC[k] = _g_state_raw(sv)
+        G_ST[f] = g_beat_state(tau, sv, G_SRC[k])
+    _G_BUSY[0] = False
+def g_state_src(t):
+    _g_precompute()
+    k = round(t, 6)
+    if k not in G_SRC: G_SRC[k] = _raw_iso(t)
+    return G_SRC[k]
+def _ctx_frame(t):
+    f = CTX.get('f')
+    if f is not None and abs(SRC(T(f)) - t) < 1e-7: return f
+    return None
 def g_state(t):
-    """cached, computed once in frame order (the IK warm starts depend on it)"""
-    if not G_ST:
-        for f in range(1, NF + 2): G_ST[f] = _g_state_raw(T(f))
-    return G_ST[min(NF + 1, max(1, F(t)))]
+    """state at source time t; inside a bake (CTX frame matches t) the per-frame state incl. beat overrides"""
+    _g_precompute()
+    f = _ctx_frame(t)
+    if f is not None and f in G_ST: return G_ST[f]
+    return g_state_src(t)
 
 _gw = {}
 def g_world(t):
-    k = F(t)
-    if k not in _gw:
-        loc, rot, pose = g_state(T(k))
-        _gw[k] = GG.fk(pose, loc, rot)
-    return _gw[k]
+    f = _ctx_frame(t); key = ('f', f) if f is not None else ('s', round(t, 6))
+    if key not in _gw:
+        loc, rot, pose = g_state(t)
+        _gw[key] = GG.fk(pose, loc, rot)
+    return _gw[key]
 def g_head_world(t): return Vector(GG.point(g_world(t), 'head_c'))
 def g_pt(t, name): return Vector(GG.point(g_world(t), name))
 def g_fwd(t):
-    _, rot, _ = g_state(T(F(t))); a = math.radians(rot[2])
+    _, rot, _ = g_state(t); a = math.radians(rot[2])
     return Vector((math.sin(a), -math.cos(a), 0))
-def g_visible(t): return t < 1.0 or (3.5 <= t < 5.0) or (DROP <= t < MORNING)
+def g_visible(t): return t < 1.0 or (3.5 <= t < 5.0) or (DROP <= t < MORNING) or BEAT() == 'look'
 
 # ------------------------------------------------------------ cast acting
 def V3(*a): return tuple(a)
@@ -955,35 +1069,62 @@ def build_cast():
     def rz_drag(t):
         d = lily_dir_s(t); return unwrap(math.degrees(math.atan2(-d.x, d.y)), LILY_ROT + 80)
     FALL0, FALL1 = 9.8, 9.93
+    LILY_WIN = (0.05, 3.62)
+    def lily_walk():
+        """(position weight, turn weight, leg swing, head yaw, lean) for the walk to the window (tau 8-9.9) or None"""
+        tau = RT()
+        if not (8.0 <= tau < 9.9): return None
+        wp = smooth((tau - 8.12) / 0.45) * (1 - smooth((tau - 9.05) / 0.6))
+        turn = smooth((tau - 8.0) / 0.22) * (1 - smooth((tau - 9.6) / 0.25))
+        walking = (8.12 <= tau < 8.6) or (9.05 <= tau < 9.65)
+        leg = 30 * math.sin((tau - 8.12) * 2 * math.pi * 2.4) if walking else 0.0
+        look = 34 * math.sin((tau - 8.6) / 0.42 * 2 * math.pi) if 8.6 <= tau < 9.02 else 0.0
+        lean = 9 * smooth((tau - 8.55) / 0.15) * (1 - smooth((tau - 9.0) / 0.15))
+        return wp, turn, leg, look, lean
     def lily_loc(t):
         if not lily_vis(t): return PARK
-        if t < FALL0: return (LILY_P[0] + (0.05 * math.sin(t * 2.1) if t < DROP else 0), LILY_P[1], LILY_P[2])
+        lw = lily_walk()
+        if lw and t < DROP:
+            x, y = mix(LILY_P[0], LILY_WIN[0], lw[0]), mix(LILY_P[1], LILY_WIN[1], lw[0])
+            return (x, y, LILY_P[2] + 0.015 * abs(math.sin(lw[2] / 30 * 1.57)))
+        if t < FALL0: return (LILY_P[0] + (0.05 * math.sin(RT() * 2.1) if t < DROP else 0), LILY_P[1], LILY_P[2])
         f = LILY_FEET(t); u = smooth((t - FALL0) / (FALL1 - FALL0))
         return (f[0], f[1], 0.13 * u + 0.01 * math.sin(t * 40) * u)
     def lily_rz(t):
+        lw = lily_walk()
+        if lw and t < DROP: return rz_stand(t) + 176 * lw[1]
         if t < FALL0: return rz_stand(t)
         u = smooth((t - FALL0) / (FALL1 - FALL0)); return mix(rz_stand(FALL0), rz_drag(t), u)
-    animate_humanoid(lily, dict(
-        loc=lily_loc, rotz=lily_rz,
+    def _lw_add(fn, kind):
+        def g(t):
+            v = fn(t); lw = lily_walk()
+            if not lw or t >= DROP: return v
+            if kind == 'body': return (v[0] + lw[4], v[1], v[2])
+            if kind == 'head': return (v[0], v[1], v[2] + lw[3])
+            return v + (lw[2] if kind == 'leg1' else -lw[2])
+        return g
+    LB = dict(
         body=Tr([(0, (0, 0, 0)), (1.45, (0, 2, -4)), (2.05, (-4, -3, 48)), (2.95, (-4, -2, 52)), (3.45, (0, 0, 0)), (DROP, (0, 0, 0), 'o'), (DROP + 0.3, (8, 0, 0)), (9.85, (8, 0, 0), 'o'), (10.1, (26, 0, 6)), (22, (26, 0, 6))]),
         head=Tr([(0, (-4, 0, -48)), (1.5, (-6, 0, -44)), (2.1, (6, 4, 62)), (2.95, (8, 4, 66)), (3.45, (-4, 0, -58)), (3.6, (-4, 0, -60)), (5.6, (-4, 0, -60)), (6.2, (0, 0, -20)), (DROP, (0, 0, -20), 'o'),
                  (DROP + 0.15, (8, 0, 0)), (9.2, (10, 6, 0)), (22, (10, 6, 0))]),
         arm1=Tr([(0, (-4, 0, 4)), (1.5, (-4, 0, 4)), (2.1, (28, 0, 10)), (2.95, (30, 0, 12)), (3.45, (-4, 0, 4)), (DROP + 0.1, (-4, 0, 4), 'o'), (DROP + 0.45, (150, 0, -32)), (9.85, (150, 0, -32)), (10.1, (168, 0, -18)), (22, (168, 0, -18))]),
         **{'arm-1': Tr([(0, (20, 0, -6)), (DROP + 0.1, (20, 0, -6), 'o'), (DROP + 0.45, (146, 0, 32)), (9.85, (146, 0, 32)), (10.1, (165, 0, 18)), (22, (165, 0, 18))])},
         leg1=Tr([(0, 0), (DROP, 0, 'o'), (DROP + 0.3, -10), (22, -10)]),
-        **{'leg-1': Tr([(0, 0), (DROP, 0, 'o'), (DROP + 0.3, 12), (22, 12)])}))
+        **{'leg-1': Tr([(0, 0), (DROP, 0, 'o'), (DROP + 0.3, 12), (22, 12)])})
+    animate_humanoid(lily, dict(loc=lily_loc, rotz=lily_rz, body=_lw_add(LB['body'], 'body'), head=_lw_add(LB['head'], 'head'),
+                                arm1=LB['arm1'], **{'arm-1': LB['arm-1']}, leg1=_lw_add(LB['leg1'], 'leg1'), **{'leg-1': _lw_add(LB['leg-1'], 'leg-1')}))
     # yanked off her feet onto her back (root pivots on the feet), then dragged; arms flail
     bake(lily['root'], 'rotation_euler', 0, lambda t: math.radians(0.0 if t < FALL0 else 90.0 * smooth((t - FALL0) / (FALL1 - FALL0))))
     for s_ in (-1, 1):
         ar = lily['arm%d' % s_]
         fc = ar.animation_data.action.fcurves
         for kp_i, f in enumerate(ALLF):
-            t = T(f)
+            t = SRC(T(f)); tr_ = T(f)
             if t >= 9.9:
                 for ax in range(3):
                     cv = fc.find('rotation_euler', index=ax)
                     kp = cv.keyframe_points[kp_i]; co = kp.co
-                    kp.co = (co[0], co[1] + math.radians((26 * noise1(t * 3, 60 + ax + s_ * 5)) if ax != 1 else 0))
+                    kp.co = (co[0], co[1] + math.radians((26 * noise1(tr_ * 3, 60 + ax + s_ * 5)) if ax != 1 else 0))
 
     NH1 = Tr([(0, (-18, 0, 0)), (1.5, (-20, 0, 4)), (2.3, (-20, 0, 4), 'o'), (2.6, (-2, 0, -8)), (3.2, (0, 0, -12)), (3.5, (-14, 0, 0)), (5.15, (-18, 0, 0), 'o'), (5.45, (-4, 0, -6)), (5.9, (-2, 0, -10)), (6.4, (0, 0, -26)),
               (DROP, (0, 0, -26), 'o'), (DROP + 0.2, (6, 0, 30)), (9.8, (6, 0, 30))])
@@ -999,7 +1140,7 @@ def build_cast():
         loc=nloc,
         rotz=lambda t: 90.0 if t < 9.8 else 180.0,
         body=lambda t: ((-8, 0, 0) if t < DROP else mix((-8, 0, 0), (10, 0, -10), smooth((t - DROP) / 0.25))) if t < 9.8 else (-85, 0, 0),
-        head=lambda t: (NH1(t) if t < 9.8 else NH2(t)),
+        head=lambda t: (NH1(t) if t < 9.8 else tuple(a + b for a, b in zip(NH2(t), (2.5 * noise1(RT() * 4, 301), 0, 3 * noise1(RT() * 3, 302))))),
         arm1=lambda t: (PT(t) if t < DROP else mix((70, 0, 12), (105, 0, 20), smooth((t - DROP) / 0.25))) if t < 9.8 else (164, 0, 6),
         **{'arm-1': lambda t: ((66, 0, -12) if t < DROP else mix((66, 0, -12), (110, 0, -20), smooth((t - DROP) / 0.25))) if t < 9.8 else (170, 0, -14)},
         leg1=lambda t: 88.0 if t < 9.8 else -84.0,
@@ -1024,8 +1165,8 @@ def morning_air():
             m.box(p.x, p.y, p.z, sz, sz, sz, mote)
         ob = m.build('motes%d' % g); groups.append(ob)
         ph = rr.uniform(0, 6.28); sp = rr.uniform(0.04, 0.09)
-        bake_vec(ob, 'location', lambda t, ph=ph, sp=sp, g=g: (0.05 * math.sin(t * 0.7 + ph), 0.06 * math.sin(t * 0.5 + ph * 2) + (t - MORNING) * 0.02 * (1 if g % 2 else -1),
-                                                              sp * math.sin(t * 0.9 + ph) - (t - MORNING) * 0.03) if t >= MORNING else PARK)
+        bake_vec(ob, 'location', lambda t, ph=ph, sp=sp, g=g: (0.05 * math.sin(RT() * 0.7 + ph), 0.06 * math.sin(RT() * 0.5 + ph * 2) + since(MORNING) * 0.02 * (1 if g % 2 else -1),
+                                                              sp * math.sin(RT() * 0.9 + ph) - since(MORNING) * 0.03) if t >= MORNING else PARK)
     # light shaft: door opening extruded along the sun direction, faint additive haze
     sm = bpy.data.materials.new('shaft'); sm.use_nodes = True; nt = sm.node_tree
     for n in list(nt.nodes): nt.nodes.remove(n)
@@ -1070,16 +1211,16 @@ def falling_cube(name, t_birth, p0, v0, size, mat, floor=0.0, life=1.2, stick=Tr
     if disc >= 0: tl = (-b - math.sqrt(disc)) / (2 * a)
     def pos(t):
         if t < t_birth or t >= until: return PARK
-        dt = t - t_birth
+        dt = since(t_birth)
         if tl is not None and dt >= tl:
             if not stick or dt > life + tl and not stick: return PARK
             q = p0 + v0 * tl; return (q.x, q.y, floor + 0.004)
         q = p0 + v0 * dt + Vector((0, 0, -4.9 * dt * dt)); return tuple(q)
     bake_vec(ob, 'location', pos)
     if flat_on_floor and tl is not None:
-        bake_vec(ob, 'scale', lambda t: (1.6, 1.6, 0.18) if t >= t_birth + tl else (1.0, 1.0, 1.25 if t >= t_birth else 1.0), interp='CONSTANT')
+        bake_vec(ob, 'scale', lambda t: (1.6, 1.6, 0.18) if (t >= t_birth and since(t_birth) >= tl) else (1.0, 1.0, 1.25 if t >= t_birth else 1.0), interp='CONSTANT')
     if not stick and tl is not None:
-        hide_when(ob, lambda t: t_birth <= t < t_birth + tl)
+        hide_when(ob, lambda t: t_birth <= t and since(t_birth) < tl)
     return ob, (t_birth + tl if tl is not None else None), (p0 + v0 * tl if tl is not None else None)
 
 def cube_burst(name, t0, origin, n, direction, spread, speed, seed, planes, size=(0.025, 0.06), until=99.0):
@@ -1101,11 +1242,11 @@ def cube_burst(name, t0, origin, n, direction, spread, speed, seed, planes, size
         if hit_ax is not None: sq[hit_ax] = 0.2; sq = [c * (1.5 if j != hit_ax else 1) for j, c in enumerate(sq)]
         def pos(t, p0=p0, v=v, ht=hit_t, hp=hit_p):
             if t < t0 or t >= until: return PARK
-            dt = t - t0
+            dt = since(t0)
             if ht is not None and dt >= ht: return tuple(hp)
             return tuple(p0 + v * dt + Vector((0, 0, -4.9 * dt * dt)))
         bake_vec(ob, 'location', pos)
-        bake_vec(ob, 'scale', lambda t, ht=hit_t, sq=tuple(sq): sq if (ht is not None and t >= t0 + ht) else (1, 1, 1), interp='CONSTANT')
+        bake_vec(ob, 'scale', lambda t, ht=hit_t, sq=tuple(sq): sq if (ht is not None and t >= t0 and since(t0) >= ht) else (1, 1, 1), interp='CONSTANT')
 
 def blood_fx(cast):
     lily, nova = cast
@@ -1174,11 +1315,11 @@ def blood_fx(cast):
     c0, cv, CR0, tl = CROWN_C0, CROWN_V, CROWN_T0, CROWN_TL
     def cpos(t):
         if t < CR0: return PARK
-        dt = min(t - CR0, tl); p = c0 + cv * dt + Vector((0, 0, -4.9 * dt * dt))
+        dt = min(since(CR0), tl); p = c0 + cv * dt + Vector((0, 0, -4.9 * dt * dt))
         if dt >= tl: p.z = -0.02
         return tuple(p)
     bake_vec(cob, 'location', cpos)
-    bake_vec(cob, 'rotation_euler', lambda t: (0, 0, 0) if t < CR0 else ((0.0, 0.0, 2.5) if t >= CR0 + tl else (8 * (t - CR0), 5 * (t - CR0), 12 * (t - CR0))))
+    bake_vec(cob, 'rotation_euler', lambda t: (0, 0, 0) if t < CR0 else ((0.0, 0.0, 2.5) if since(CR0) >= tl else (8 * since(CR0), 5 * since(CR0), 12 * since(CR0))))
     # --- table: blood pooled on the top edge drips down in front of Nova under the table
     te = MB()
     for i in range(9):
@@ -1204,14 +1345,19 @@ def lights_world():
     def cflick(t):
         if t >= DROP: return 0.0
         base = 3.0 if t < 1.0 else 240.0
-        sh = 0.55 if 6.5 < t < 8.0 else 0.16
-        return base * (1 + sh * noise1(t * 2.2, 5, (3.1, 7.7, 13.3)))
+        gut = 11.0 <= RT() < 13.5                     # candle gutters (11-12) and keeps shivering until the drop
+        sh = 0.55 if (gut or 6.5 < t < 8.0) else 0.16
+        e = base * (1 + sh * noise1(RT() * 2.2, 5, (3.1, 7.7, 13.3)))
+        if 11.0 <= RT() < 12.0: e *= 1 - 0.55 * max(0.0, math.sin((RT() - 11.0) * 9.0)) ** 4   # near-outs (guttering)
+        return e
     bake(cl.data, 'energy', 0, cflick)
     fl = MB(); fl.box(0, 0, 0.0, 0.03, 0.03, 0.07, FLAME); fl.box(0, 0, -0.02, 0.02, 0.02, 0.03, flat('flame_core', (1.0, 0.9, 0.6), 0.5, emit=80))
     flame = fl.build('flame', loc=FLAME_P)
     hide_when(flame, lambda t: t < DROP)
-    bake(flame, 'scale', 2, lambda t: 1 + (0.5 if 6.5 < t < 8 else 0.15) * noise1(t * 3, 9, (5.1, 9.3, 17.0)))
-    bake(flame, 'rotation_euler', 1, lambda t: math.radians((14 if 6.5 < t < 8 else 3) * noise1(t * 3, 10, (4.1, 8.3, 15.0))))
+    gutf = lambda t: 6.5 < t < 8 or 11.0 <= RT() < 13.5
+    bake(flame, 'scale', 2, lambda t: max(0.25, 1 + (0.5 if gutf(t) else 0.15) * noise1(RT() * 3, 9, (5.1, 9.3, 17.0))
+                                         - (0.6 * max(0.0, math.sin((RT() - 11.0) * 9.0)) ** 4 if 11.0 <= RT() < 12.0 else 0.0)))
+    bake(flame, 'rotation_euler', 1, lambda t: math.radians((14 if gutf(t) else 3) * noise1(RT() * 3, 10, (4.1, 8.3, 15.0))))
     # warm bounce from the candle onto the table area
     cb = light('candle_bounce', 'AREA', (0.0, 1.3, 2.6), 0, (1.0, 0.6, 0.3), 3.0); aim(cb, (0.0, 1.3, 0))
     bake(cb.data, 'energy', 0, lambda t: 380.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
@@ -1225,9 +1371,12 @@ def lights_world():
     bake(rim.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else 160.0, 'CONSTANT')
     # 3: candle spill from inside onto the grinner's face at the glass (+ the moon behind it gives the rim)
     zf = light('g_face', 'POINT', (0.85, 3.62, 1.62), 0, (1.0, 0.72, 0.45), 0.2)
-    bake(zf.data, 'energy', 0, lambda t: 70.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
+    bake(zf.data, 'energy', 0, lambda t: 70.0 if (3.5 <= t < 5.0 or BEAT() == 'look') else 0.0, 'CONSTANT')
     zr = light('g_winrim', 'POINT', (0.2, 4.75, 2.05), 0, (0.45, 0.75, 1.0), 0.1)
-    bake(zr.data, 'energy', 0, lambda t: 30.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
+    bake(zr.data, 'energy', 0, lambda t: 30.0 if (3.5 <= t < 5.0 or BEAT() == 'look') else 0.0, 'CONSTANT')
+    # look beat: soft moon key on the cat's face from the window side
+    ck = light('cat_look_key', 'POINT', (1.7, 2.75, 1.45), 0, (0.6, 0.72, 1.0), 0.2)
+    bake(ck.data, 'energy', 0, lambda t: 9.0 if BEAT() in ('look', 'catwatch') else 0.0, 'CONSTANT')
     # 5b: rim light on the door lever so the turning handle reads
     hrim = light('handle_rim', 'SPOT', (2.45, 1.45, 1.55), 0, (0.75, 0.85, 1.0), 0.08); aim(hrim, (2.97, 0.82, 1.0))
     hrim.data.spot_size = math.radians(60); hrim.data.spot_blend = 0.5
@@ -1250,7 +1399,13 @@ def lights_world():
     bake(moon.data, 'energy', 0, lambda t: 0.6 if night_on(t) else 0.0, 'CONSTANT')
     # red flash at the drop (door) - more in post
     rf = light('red_flash', 'POINT', (2.0, 0.4, 1.6), 0, (1.0, 0.05, 0.03), 0.4)
-    bake(rf.data, 'energy', 0, lambda t: (400.0 if DROP <= t < DROP + 0.1 else (250.0 if 8.5 <= t < 8.6 else 0.0)), 'CONSTANT')
+    bake(rf.data, 'energy', 0, lambda t: (300.0 if DROP <= t < DROP + 0.05 else (150.0 if 8.5 <= t < 8.54 else 0.0)), 'CONSTANT')   # v5: shorter flashes
+    # v5: more light on the creature at the drop (peek + crawl-in): cool key from inside the room towards the door
+    dk = light('drop_key', 'AREA', (1.7, -0.6, 1.5), 0, (0.75, 0.85, 1.0), 1.2); aim(dk, (3.1, 0.5, 0.9))
+    bake(dk.data, 'energy', 0, lambda t: 260.0 if DROP <= t < 8.75 else 0.0, 'CONSTANT')
+    # peer beat: Nova's side of the table lights the face that lowers under the edge
+    pk = light('peer_face', 'POINT', (0.3, 1.0, 0.3), 0, (0.85, 0.85, 1.0), 0.15)
+    bake(pk.data, 'energy', 0, lambda t: 22.0 if BEAT() == 'peer' else 0.0, 'CONSTANT')
     # morning sun through the door/window + soft sky fill
     sun = light('sun', 'SUN', (0, 0, 30), 0, (1.0, 0.9, 0.75)); sun.data.angle = math.radians(1.5)
     sun.rotation_euler = Vector((-0.86, 0.05, -0.5)).to_track_quat('-Z', 'Y').to_euler()
@@ -1261,11 +1416,11 @@ def lights_world():
     rf2 = light('roof_fill', 'AREA', (0.6, -6.0, 7.2), 0, (1.0, 0.85, 0.7), 2.5); aim(rf2, (0.0, -3.7, 8.3))
     bake(rf2.data, 'energy', 0, lambda t: 260.0 if t >= 17.0 else 0.0, 'CONSTANT')
     # HOOK: warm candle glow on the open book, then the candle light from below on the face on the ceiling, red flash f6
-    hk = light('hook_key', 'POINT', (0.3, 1.08, 1.2), 0, (1.0, 0.55, 0.25), 0.08)
+    hk = light('hook_key', 'POINT', (0.36, 1.14, 1.17), 0, (1.0, 0.6, 0.3), 0.08)
     def hook_e(t):
         if t >= 1.0: return 0.0
         u = clamp((t + 0.02) / 0.08)
-        return 36.0 * u * (1 + 0.3 * noise1(t * 4, 77, (6.1, 11.3, 17.9)))
+        return 64.0 * u * (1 + 0.25 * noise1(t * 4, 77, (6.1, 11.3, 17.9)))
     bake(hk.data, 'energy', 0, hook_e)
     hc0 = g_head_world(0.5)
     hu = light('hook_up', 'POINT', (hc0.x + 0.05, hc0.y - 0.25, hc0.z - 0.55), 0, (1.0, 0.55, 0.25), 0.1)
@@ -1273,7 +1428,7 @@ def lights_world():
     hrim = light('hook_rim', 'POINT', (hc0.x - 0.4, hc0.y + 0.6, hc0.z + 0.35), 0, (0.45, 0.75, 1.0), 0.1)
     bake(hrim.data, 'energy', 0, lambda t: 40.0 if 0.1 <= t < 1.0 else 0.0, 'CONSTANT')
     hr = light('hook_red', 'POINT', (hc0.x + 0.3, hc0.y - 0.4, hc0.z - 0.1), 0, (1.0, 0.03, 0.02), 0.2)
-    bake(hr.data, 'energy', 0, lambda t: 70.0 if F(t) in (6, 7) else (25.0 if F(t) == 8 else 0.0), 'CONSTANT')
+    bake(hr.data, 'energy', 0, lambda t: 60.0 if 0.1667 <= t < 0.2 else (22.0 if 0.2 <= t < 0.2167 else 0.0), 'CONSTANT')   # short red flash
 
 # ------------------------------------------------------------ cameras: one per shot (t0, t1, cam fn, target fn, lens, roll, shake, still, fill)
 def L2(a, b, e='s'):
@@ -1301,61 +1456,94 @@ def grin_cam(off_fwd, off_side, off_up):
     return f
 def grin_tgt(u, t): return g_head_world(t) + Vector((0, 0, -0.02))
 
+# cat head positions for the new cat shots (crate CR = (2.3, 2.05, 0.8); head pivot (0, 0.24, 0.32) in the cat frame)
+CAT_WATCH_EYE = Vector((2.02, 1.78, 1.2)); CAT_WATCH_DIR = Vector((-0.927, -0.375, 0.0))        # root 150 deg, head yaw -38
+CAT_LOOK_EYE = Vector((2.0, 2.31, 1.2)); CAT_LOOK_DIR = Vector((-0.545, 0.839, 0.0))           # root 60 deg, head yaw -27
+WIN_FACE = Vector((0.73, 4.12, 1.7))
+NOVA_FACE = Vector((0.0, 1.05, 0.42))
+def ots_cam(u, t):   # over the grinner's shoulder / back of its head, looking under the table at Nova
+    h = g_head_world(t); fw = g_fwd(t); sd = Vector((-fw.y, fw.x, 0))
+    return h - fw * (0.42 - 0.06 * smooth(u)) + sd * 0.24 + Vector((0, 0, 0.12))
+
+# Shots in OUTPUT time (tau). cam/tgt get (u, s): u = progress through the shot (real clock), s = source time.
 SHOTS = [
-    # 1 HOOK: grin snaps in out of darkness inches from the lens
-    # 1 HOOK: ECU on the open book, a blood cube splats on the page (f3) -> whip up: the grinner upside down on the ceiling
-    dict(n='01_hook', t0=0.0, t1=1.0, cam=lambda u, t: Vector((0.22, 0.98, 1.22)).lerp(Vector((0.2, 1.02, 1.38)), smooth(clamp((t - 0.2) / 0.8))),
+    # 1 HOOK (0-1): ECU on the open book, a blood cube splats on the page (closer + lit), whip up to the grinner on the ceiling
+    dict(n='01_hook', t0=0.0, t1=1.0, cam=lambda u, t: Vector((0.3, 1.08, 1.15)).lerp(Vector((0.24, 1.05, 1.36)), smooth(clamp((t - 0.2) / 0.8))),
          tgt=lambda u, t: Vector((0.46, 1.3, 0.945)).lerp(g_head_world(t) + Vector((0, 0, -0.03)), 1 - (1 - clamp((t - 0.085) / 0.1)) ** 2 if t > 0.085 else 0.0),
-         lens=(30, 34), roll=-4, shake=0.004, still=0.45, fill=(4.0, (0.6, 0.7, 1.0)), fstop=2.8),
-    # 2 cabin master: Nova reading by the candle (right), Lily at the window (back left), cat asleep on the crate
-    dict(n='02_cabin', t0=1.0, t1=3.5, cam=L2((-1.7, -1.3, 1.5), (-1.55, -1.08, 1.45)), tgt=L2((0.55, 2.3, 1.2), (0.55, 2.3, 1.2)),
+         lens=(32, 34), roll=-4, shake=0.004, still=0.45, fill=(4.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 2 (1-3.9) cabin master: Nova reading by the candle, Lily by the window, the cat awake on the crate by the door
+    dict(n='02_cabin', t0=1.0, t1=3.9, cam=L2((-1.7, -1.3, 1.5), (-1.5, -1.02, 1.45)), tgt=L2((0.55, 2.3, 1.2), (0.6, 2.25, 1.2)),
          lens=(21, 22), roll=0, shake=0.003, still=2.0, fill=(80.0, (0.55, 0.65, 1.0)), fstop=5.6),
-    # 3 window: rain behind the glass, two glowing eyes slide in (the muntin splits them)
-    # 3 window: the grinner rises into the rainy glass, grin pressed on it, its palm slaps the pane and smears blood down
-    dict(n='03_window', t0=3.5, t1=5.0, cam=L2((0.95, 3.15, 1.7), (0.93, 3.32, 1.72)), tgt=L2((0.94, 4.1, 1.66), (0.92, 4.1, 1.68)),
-         lens=(20, 23), roll=2, shake=0.003, still=4.5, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
-    # 4 slow push on Nova's face, eyes slide to the window, the cat wakes behind her (ears up)
-    dict(n='04_nova_push', t0=5.0, t1=6.5, cam=L2((-0.78, 0.72, 1.62), (-0.36, 0.86, 1.6), 'l'), tgt=L2((0.76, 1.3, 1.45), (0.76, 1.3, 1.48)),
-         lens=(32, 36), roll=0, shake=0.002, still=6.0, fill=(26.0, (0.55, 0.65, 1.0)), fstop=2.8),
-    # 5a candle flame shivers (near silence)
-    dict(n='05a_candle', t0=6.5, t1=7.2, cam=L2((-0.85, 0.55, 1.18), (-0.8, 0.62, 1.17)), tgt=L2((CANDLE[0], CANDLE[1], TOP_Z + 0.16), (CANDLE[0], CANDLE[1], TOP_Z + 0.17)),
-         lens=(48, 52), roll=0, shake=0.001, still=6.9, fill=(0.0, (0.55, 0.65, 1.0)), fstop=2.0),
-    # 5b door handle slowly turns
-    # 5b TWIST: the cat leaps off the crate, hangs on the door lever and pulls it down - the cat opens the door
-    dict(n='05b_cat_lever', t0=7.2, t1=8.0, cam=L2((2.12, -0.6, 1.2), (2.22, -0.42, 1.14), 'l'), tgt=lambda u, t: Vector((2.55, 1.55, 0.98)).lerp(Vector((2.86, 0.78, 0.9)), smooth(clamp((t - 7.22) / 0.3))),
-         lens=(22, 25), roll=-3, shake=0.002, still=7.7, fill=(55.0, (0.55, 0.65, 1.0)), fstop=4.0),
-    # 6 DROP: door bursts, grinner crawls in low and fast
-    dict(n='06_drop', t0=8.0, t1=8.5, cam=L2((0.9, 0.05, 0.32), (0.75, 0.05, 0.3)), tgt=L2((3.0, 0.55, 0.62), (2.6, 0.5, 0.5)),
-         lens=(17, 17), roll=4, shake=0.05, still=8.32, fill=(30.0, (0.55, 0.65, 1.0)), fstop=5.6),
-    # 7a Lily screams (close-up)
-    dict(n='07a_lily_scream', t0=8.5, t1=9.2, cam=L2(LILY_HEAD + LILY_FWD * 1.35 + Vector((0, 0, -0.05)), LILY_HEAD + LILY_FWD * 1.15 + Vector((0, 0, -0.04))),
-         tgt=L2(LILY_HEAD + Vector((0, 0, -0.08)), LILY_HEAD + Vector((0, 0, -0.08))), lens=(32, 34), roll=5, shake=0.02, still=8.85, fill=(30.0, (0.55, 0.65, 1.0)), fstop=2.8),
-    # 7b grin close-up while it charges
-    dict(n='07b_grin_cu', t0=9.2, t1=9.8, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=9.5, fill=(22.0, (0.55, 0.65, 1.0)), fstop=2.8),
-    # 7c dutch wide: the pounce, Nova already under the table
-    # 7c dutch wide: Lily is yanked off her feet and DRAGGED by the ankle, blood trail on the boards, crown flies off
-    dict(n='07c_dutch', t0=9.8, t1=10.5, cam=L2((-1.55, 0.45, 2.4), (-1.4, 0.5, 2.3)), tgt=L2((-0.1, 2.75, 0.2), (0.45, 2.3, 0.12)),
-         lens=(18, 19), roll=-18, shake=0.04, still=10.2, fill=(110.0, (0.55, 0.65, 1.0)), fstop=5.6),
-    # 8a Nova hides under the table, flashlight, peeking
-    dict(n='08a_hide', t0=10.5, t1=12.0, cam=L2((0.15, -0.75, 0.42), (0.12, -0.55, 0.42), 'l'), tgt=L2((0.0, 1.05, 0.42), (0.0, 1.05, 0.42)),
-         lens=(30, 33), roll=0, shake=0.004, still=11.3, fill=(70.0, (0.55, 0.65, 1.0)), fstop=2.8),
-    # 8b its legs pass by the table, blood drops on the floor
-    # (low floor-level by Nova's chair, looking at the moonlit open door: the legs pass and it walks out - no black frames)
-    dict(n='08b_legs', t0=12.0, t1=13.5, cam=L2((1.5, 1.62, 0.26), (1.55, 1.55, 0.28)), tgt=L2((2.3, 0.3, 0.38), (3.3, 0.5, 0.6)),
-         lens=(19, 21), roll=0, shake=0.006, still=STILL_8B, fill=(35.0, (0.55, 0.65, 1.0)), fstop=4.0),
-    # 9 morning: sunlit, door hanging, empty, smears, crown on the floor
-    # crane/arc: starts low on the crown + smears, rises and swings to the creaking door in the sunbeam
-    # (crane: starts low on the fallen crown + the blood trail, rises and swings along the trail to the creaking door)
-    dict(n='09_morning', t0=13.5, t1=17.0, cam=lambda u, t: Vector((-1.75, 1.85, 0.55)).lerp(Vector((-1.4, 1.15, 1.65)), 1 - (1 - u) ** 2) + Vector((0.3 * math.sin(u * math.pi), 0, 0)),
-         tgt=lambda u, t: (CROWN_END + Vector((0, 0, 0.03))).lerp(Vector((2.9, 0.55, 0.95)), smooth(u)),
-         lens=(18, 23), roll=0, shake=0.002, still=15.0, fill=(0.0, (1.0, 0.9, 0.8)), fstop=5.6),
-    # 10 exterior: the cat on the roof turns to camera, eyes glint
-    dict(n='10_roof_cat', t0=17.0, t1=20.0, cam=L2((0.75, -5.5, 7.65), (0.55, -5.15, 7.85)), tgt=L2((0.0, -3.8, 8.25), (0.0, -3.82, 8.3)),
-         lens=(46, 52), roll=0, shake=0.002, still=18.8, fill=(60.0, (1.0, 0.9, 0.8)), fstop=4.0),
-    # 11 loop tail: push into the cat's eye -> pupil -> black (matches the dark opening of shot 1)
-    dict(n='11_loop', t0=20.0, t1=22.0, cam=L2((CAT_EYE.x + 0.12, CAT_EYE.y - 0.75, CAT_EYE.z + 0.05), (CAT_EYE.x, CAT_EYE.y - 0.045, CAT_EYE.z), 'i'),
-         tgt=L2(CAT_EYE + Vector((0, 0, 0.0)), CAT_EYE), lens=(40, 70), roll=0, shake=0.0015, still=21.0, fill=(6.0, (1.0, 0.9, 0.8)), fstop=2.8),
+    # 2b (3.9-5) over the cat's shoulder: the cat by the door watches the girls (new)
+    dict(n='02b_catwatch', t0=3.9, t1=5.0, cam=L2(CAT_WATCH_EYE - CAT_WATCH_DIR * 0.62 + Vector((0.375, -0.927, 0)) * -0.22 + Vector((0, 0, 0.08)),
+                                                  CAT_WATCH_EYE - CAT_WATCH_DIR * 0.5 + Vector((0.375, -0.927, 0)) * -0.2 + Vector((0, 0, 0.06)), 'l'),
+         tgt=L2(CAT_WATCH_EYE + CAT_WATCH_DIR * 0.9 + Vector((0, 0, -0.1)), CAT_WATCH_EYE + CAT_WATCH_DIR * 0.9 + Vector((0, 0, -0.08))),
+         lens=(30, 33), roll=2, shake=0.002, still=4.4, fill=(20.0, (0.6, 0.7, 1.0)), fstop=4.0, focus=lambda u, t, p: (p - CAT_WATCH_EYE).length),
+    # 3 (5-7) window: the grinner rises into the glass, SCRATCHES / slaps the pane, the bloody palm smears down
+    dict(n='03_window', t0=5.0, t1=7.0, cam=L2((0.95, 3.15, 1.7), (0.93, 3.34, 1.72)), tgt=L2((0.94, 4.1, 1.66), (0.92, 4.1, 1.68)),
+         lens=(20, 23), roll=2, shake=0.003, still=6.4, fill=(18.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    # 4 (7-8) slow push on Nova's face, eyes slide to the window
+    dict(n='04_nova_push', t0=7.0, t1=8.0, cam=L2((-0.78, 0.72, 1.62), (-0.42, 0.84, 1.6), 'l'), tgt=L2((0.76, 1.3, 1.45), (0.76, 1.3, 1.48)),
+         lens=(32, 36), roll=0, shake=0.002, still=7.6, fill=(26.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    # 4b (8-9) Lily walks to the window, leans in, looks left and right: nothing but rain (new)
+    dict(n='04b_lily_window', t0=8.0, t1=9.0, cam=L2((-0.3, 2.25, 1.6), (0.0, 2.75, 1.62)), tgt=L2((0.1, 3.6, 1.5), (0.75, 4.05, 1.55)),
+         lens=(24, 28), roll=0, shake=0.003, still=8.7, fill=(40.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    # 4c (9-9.7) the cat turns on the crate towards the window (new)
+    dict(n='04c_cat_look', t0=9.0, t1=9.7, cam=L2(CAT_LOOK_EYE + CAT_LOOK_DIR * 0.58 + Vector((-0.1, -0.065, 0.04)), CAT_LOOK_EYE + CAT_LOOK_DIR * 0.44 + Vector((-0.08, -0.05, 0.03))),
+         tgt=L2(CAT_LOOK_EYE + Vector((0, 0, -0.02)), CAT_LOOK_EYE), lens=(40, 46), roll=0, shake=0.002, still=9.5, fill=(10.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 4d (9.7-10.45) over the cat: the grinner's face pressed on the glass, staring back at the cat (new)
+    dict(n='04d_grin_glass', t0=9.7, t1=10.45, cam=L2(CAT_LOOK_EYE - CAT_LOOK_DIR * 0.42 + Vector((0.12, -0.08, 0.1)), CAT_LOOK_EYE - CAT_LOOK_DIR * 0.3 + Vector((0.1, -0.06, 0.1))),
+         tgt=L2(WIN_FACE, WIN_FACE + Vector((0, 0, 0.01))), lens=(32, 40), roll=-2, shake=0.002, still=10.2, fill=(8.0, (0.6, 0.7, 1.0)), fstop=4.0),
+    # 4e (10.45-11) cat eye close-up, a short red slit flash (new)
+    dict(n='04e_cat_eye', t0=10.45, t1=11.0, cam=L2(CAT_LOOK_EYE + CAT_LOOK_DIR * 0.28 + Vector((-0.03, 0, 0.01)), CAT_LOOK_EYE + CAT_LOOK_DIR * 0.21 + Vector((-0.025, 0, 0.01))),
+         tgt=L2(CAT_LOOK_EYE, CAT_LOOK_EYE), lens=(50, 58), roll=0, shake=0.0015, still=10.7, fill=(5.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 5a (11-12) the candle gutters
+    dict(n='05a_candle', t0=11.0, t1=12.0, cam=L2((-0.85, 0.55, 1.18), (-0.8, 0.62, 1.17)), tgt=L2((CANDLE[0], CANDLE[1], TOP_Z + 0.16), (CANDLE[0], CANDLE[1], TOP_Z + 0.17)),
+         lens=(48, 52), roll=0, shake=0.001, still=11.5, fill=(0.0, (0.55, 0.65, 1.0)), fstop=2.0),
+    # 5b (12-13.5) TWIST: the cat crouches, leaps, hangs on the door lever and pulls it down
+    dict(n='05b_cat_lever', t0=12.0, t1=13.5, cam=L2((2.12, -0.6, 1.2), (2.22, -0.42, 1.14), 'l'), tgt=lambda u, t: Vector((2.55, 1.55, 0.98)).lerp(Vector((2.86, 0.78, 0.9)), smooth(clamp((t - 7.22) / 0.3))),
+         lens=(22, 25), roll=-3, shake=0.002, still=13.0, fill=(55.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    # 6 (13.5-14) DROP: door bursts, the grinner peeks in at head height, then drops into the spider crawl
+    dict(n='06_drop', t0=13.5, t1=14.0, cam=L2((0.9, 0.05, 0.32), (0.75, 0.05, 0.3)), tgt=L2((3.0, 0.55, 0.62), (2.6, 0.5, 0.5)),
+         lens=(17, 17), roll=4, shake=0.05, still=13.72, fill=(90.0, (0.6, 0.7, 1.0)), fstop=5.6),
+    # 7a (14-15) Lily screams
+    dict(n='07a_lily_scream', t0=14.0, t1=15.0, cam=L2(LILY_HEAD + LILY_FWD * 1.35 + Vector((0, 0, -0.05)), LILY_HEAD + LILY_FWD * 1.12 + Vector((0, 0, -0.04))),
+         tgt=L2(LILY_HEAD + Vector((0, 0, -0.08)), LILY_HEAD + Vector((0, 0, -0.08))), lens=(32, 34), roll=5, shake=0.02, still=14.5, fill=(30.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    # 7b (15-15.7) grin close-up while it charges
+    dict(n='07b_grin_cu', t0=15.0, t1=15.7, cam=grin_cam(0.5, -0.42, 0.1), tgt=grin_tgt, lens=(30, 30), roll=-12, shake=0.02, still=15.4, fill=(30.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    # 7c (15.7-17.6) dutch wide: Lily yanked off her feet and DRAGGED by the ankle, blood trail, crown flies off
+    dict(n='07c_dutch', t0=15.7, t1=17.6, cam=L2((-1.55, 0.45, 2.4), (-1.3, 0.4, 2.3)), tgt=L2((-0.1, 2.75, 0.2), (0.85, 1.95, 0.12)),
+         lens=(18, 19), roll=-18, shake=0.04, still=16.3, fill=(110.0, (0.55, 0.65, 1.0)), fstop=5.6),
+    # 8a (17.6-18.6) Nova under the table with her flashlight, blood dripping off the edge
+    dict(n='08a_hide', t0=17.6, t1=18.6, cam=L2((0.15, -0.75, 0.42), (0.12, -0.6, 0.42), 'l'), tgt=L2((0.0, 1.05, 0.42), (0.0, 1.05, 0.42)),
+         lens=(30, 33), roll=0, shake=0.004, still=18.1, fill=(70.0, (0.55, 0.65, 1.0)), fstop=2.8),
+    # 8p1 (18.6-19.6) from beside Nova's head: the grinner scuttles up and lowers its face under the table edge (new)
+    dict(n='08p1_peer', t0=18.6, t1=19.6, cam=L2((0.42, 1.2, 0.3), (0.38, 1.12, 0.31)), tgt=L2((0.0, 0.3, 0.38), (0.03, 0.4, 0.42)),
+         lens=(24, 28), roll=3, shake=0.004, still=19.45, fill=(25.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 8p2 (19.6-20.6) over the shoulder: the back of its egg head, Nova's terrified face beyond it (new)
+    dict(n='08p2_ots', t0=19.6, t1=20.6, cam=ots_cam, tgt=lambda u, t: NOVA_FACE, lens=(28, 32), roll=-4, shake=0.003, still=20.1, fill=(18.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 8a2 (20.6-21.8) side two-shot under the table: Nova frozen, the grin withdraws and it crawls away (new)
+    dict(n='08a2_side', t0=20.6, t1=21.8, cam=L2((-0.62, 0.8, 0.3), (-0.55, 0.85, 0.31)), tgt=L2((0.02, 0.95, 0.4), (0.05, 0.95, 0.4)),
+         lens=(26, 28), roll=0, shake=0.003, still=20.75, fill=(45.0, (0.6, 0.7, 1.0)), fstop=2.8),
+    # 8b (21.8-23) floor level: its legs pass the table and it backs out through the moonlit doorway dragging Lily
+    dict(n='08b_legs', t0=21.8, t1=23.0, cam=L2((1.5, 1.62, 0.26), (1.55, 1.55, 0.28)), tgt=L2((2.3, 0.3, 0.38), (3.3, 0.5, 0.6)),
+         lens=(19, 21), roll=0, shake=0.006, still=22.4, fill=(35.0, (0.55, 0.65, 1.0)), fstop=4.0),
+    # 9 (23-25.5) morning crane: starts on the fallen crown (now framed higher) + the blood trail, rises to the creaking door
+    dict(n='09_morning', t0=23.0, t1=25.5, cam=lambda u, t: Vector((-1.75, 1.85, 0.55)).lerp(Vector((-1.4, 1.15, 1.65)), 1 - (1 - u) ** 2) + Vector((0.3 * math.sin(u * math.pi), 0, 0)),
+         tgt=lambda u, t: (CROWN_END + Vector((0, 0, -0.3))).lerp(Vector((2.9, 0.55, 0.95)), smooth(u)),
+         lens=(18, 23), roll=0, shake=0.002, still=23.6, fill=(0.0, (1.0, 0.9, 0.8)), fstop=5.6),
+    # 10 (25.5-28.5) roof: the cat licks its bloody paw (raised above the roof edge), looks into the lens, red slit; title
+    dict(n='10_roof_cat', t0=25.5, t1=28.5, cam=L2((0.75, -5.5, 8.05), (0.55, -5.15, 8.15)), tgt=L2((0.0, -3.8, 8.3), (0.0, -3.82, 8.33)),
+         lens=(46, 52), roll=0, shake=0.002, still=26.2, fill=(60.0, (1.0, 0.9, 0.8)), fstop=4.0),
+    # 11 (28.5-30) loop tail: push into the cat's eye -> pupil -> black (matches the dark opening of shot 1)
+    dict(n='11_loop', t0=28.5, t1=30.0, cam=L2((CAT_EYE.x + 0.12, CAT_EYE.y - 0.75, CAT_EYE.z + 0.05), (CAT_EYE.x, CAT_EYE.y - 0.045, CAT_EYE.z), 'i'),
+         tgt=L2(CAT_EYE + Vector((0, 0, 0.0)), CAT_EYE), lens=(40, 70), roll=0, shake=0.0015, still=29.4, fill=(6.0, (1.0, 0.9, 0.8)), fstop=2.8),
 ]
+def shot_at_tau(tau):
+    cur = SHOTS[0]
+    for s_ in SHOTS:
+        if s_['t0'] <= tau + 1e-9: cur = s_
+    return cur
 
 def build_cameras():
     cams = []
@@ -1367,29 +1555,32 @@ def build_cameras():
         f0, f1 = F(s['t0']), F(s['t1'])
         fr = list(range(max(1, f0 - 1), min(NF, f1 + 1) + 1))
         prev = [None]; cache = {}
-        def state(t, s=s, i=i):
-            if t in cache: return cache[t]
-            u = clamp((t - s['t0']) / (s['t1'] - s['t0']))
+        def state(f, s=s, i=i):
+            if f in cache: return cache[f]
+            tau = T(f); CTX['tau'] = tau; CTX['f'] = f; t = SRC(tau)
+            u = clamp((tau - s['t0']) / (s['t1'] - s['t0']))
             p = s['cam'](u, t); q = s['tgt'](u, t)
             d = (q - p).length; k = max(0.3, d * 0.3)
+            if 'focus' in s: d = s['focus'](u, t, p)
             sh = s['shake']
             if s['n'] in ('06_drop',) and t < DROP + 0.3: sh *= 1 + 3 * math.exp(-(t - DROP) * 12)
             if s['n'] == '01_hook' and 0.15 < t < 0.4: sh *= 1 + 5 * math.exp(-(t - 0.167) * 18)
             if s['n'] == '07c_dutch' and t < 10.1: sh *= 1 + 2 * math.exp(-(t - 9.85) * 10)
-            q2 = q + Vector((noise1(t, i * 7 + 1, (1.1, 2.7, 7.3)), noise1(t, i * 7 + 2, (1.3, 3.1, 6.7)), 0.7 * noise1(t, i * 7 + 3, (0.9, 2.3, 8.1)))) * sh * k * 4
+            q2 = q + Vector((noise1(tau, i * 7 + 1, (1.1, 2.7, 7.3)), noise1(tau, i * 7 + 2, (1.3, 3.1, 6.7)), 0.7 * noise1(tau, i * 7 + 3, (0.9, 2.3, 8.1)))) * sh * k * 4
             quat = (q2 - p).to_track_quat('-Z', 'Y') @ Quaternion((0, 0, 1), math.radians(s['roll']))
             if prev[0] is not None and prev[0].dot(quat) < 0: quat.negate()
             prev[0] = quat
             lens = s['lens'][0] + (s['lens'][1] - s['lens'][0]) * (u ** 3 if s['n'] == '11_loop' else smooth(u))
-            cache[t] = (p, quat, lens, d); return cache[t]
-        for f in fr: state(T(f))
-        for j in range(3): bake(cam, 'location', j, lambda t, j=j: cache[t][0][j], frames=fr)
-        for j in range(4): bake(cam, 'rotation_quaternion', j, lambda t, j=j: cache[t][1][j], frames=fr)
-        bake(cd, 'lens', 0, lambda t: cache[t][2], frames=fr)
-        bake(cd, 'dof.focus_distance', 0, lambda t: cache[t][3], frames=fr)
+            cache[f] = (p, quat, lens, d); return cache[f]
+        for f in fr: state(f)
+        CTX['f'] = None
+        for j in range(3): bake(cam, 'location', j, lambda t, j=j: cache[CTX['f']][0][j], frames=fr)
+        for j in range(4): bake(cam, 'rotation_quaternion', j, lambda t, j=j: cache[CTX['f']][1][j], frames=fr)
+        bake(cd, 'lens', 0, lambda t: cache[CTX['f']][2], frames=fr)
+        bake(cd, 'dof.focus_distance', 0, lambda t: cache[CTX['f']][3], frames=fr)
         e, col = s['fill']
         fl = light('FILL_' + s['n'], 'POINT', (0.25, 0.3, 0.05), 0, col, 0.4); fl.parent = cam
-        bake(fl.data, 'energy', 0, lambda t, s=s, e=e: e if s['t0'] <= t < s['t1'] else 0.0, 'CONSTANT')
+        bake(fl.data, 'energy', 0, lambda t, s=s, e=e: e if s['t0'] <= t < s['t1'] else 0.0, 'CONSTANT', real=True)
         m = scene.timeline_markers.new('S_' + s['n'], frame=f0); m.camera = cam
         cams.append(cam)
     scene.camera = cams[0]
@@ -1409,11 +1600,16 @@ def setup_compositor():
 
 def setup_render():
     r = scene.render; r.engine = 'CYCLES'; cy = scene.cycles; cy.device = 'CPU'
-    q = {'preview': (540, 960, 48), 'lookdev': (540, 960, 96), 'draft': (360, 640, 16), 'full': (720, 1280, 40), 'native': (1080, 1920, 48)}[opts.mode]
+    # v5: full = native 1080x1920 at 60 fps; 16 adaptive samples + OpenImageDenoise (albedo/normal guided) keeps the
+    # look clean and fits 100-frame shards under ~4 h on GitHub runners
+    q = {'preview': (540, 960, 48), 'lookdev': (540, 960, 96), 'draft': (360, 640, 16), 'full': (1080, 1920, 16), 'native': (1080, 1920, 16)}[opts.mode]
     r.resolution_x, r.resolution_y, cy.samples = q; r.resolution_percentage = 100
     cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.03; cy.use_denoising = True
     try: cy.denoiser = 'OPENIMAGEDENOISE'
     except Exception: pass
+    for k_, v_ in (('denoising_input_passes', 'RGB_ALBEDO_NORMAL'), ('denoising_prefilter', 'ACCURATE')):
+        try: setattr(cy, k_, v_)
+        except Exception: pass
     cy.max_bounces = 5; cy.diffuse_bounces = 3; cy.glossy_bounces = 2; cy.transmission_bounces = 2; cy.transparent_max_bounces = 12
     cy.caustics_reflective = False; cy.caustics_refractive = False
     cy.light_tree = True
@@ -1427,37 +1623,32 @@ def setup_render():
         try: vs.look = lk; break
         except Exception: pass
     # per-shot exposure (night interior is lifted, morning held back)
-    EXPO = {'01_hook': 1.1, '02_cabin': 0.75, '03_window': 0.4, '04_nova_push': 0.45, '05a_candle': -1.4, '05b_cat_lever': 0.8, '06_drop': -0.3,
-            '07a_lily_scream': 0.6, '07b_grin_cu': 1.0, '07c_dutch': 1.1, '08a_hide': 1.0, '08b_legs': 0.7, '09_morning': 0.8,
-            '10_roof_cat': 0.1, '11_loop': 0.0}
-    def ex(t):
-        cur = SHOTS[0]
-        for s in SHOTS:
-            if s['t0'] <= t: cur = s
+    EXPO = {'01_hook': 1.1, '02_cabin': 0.75, '02b_catwatch': 0.8, '03_window': 0.4, '04_nova_push': 0.45, '04b_lily_window': 0.6,
+            '04c_cat_look': 0.7, '04d_grin_glass': 0.5, '04e_cat_eye': 0.4, '05a_candle': -1.4, '05b_cat_lever': 0.8, '06_drop': 0.25,
+            '07a_lily_scream': 0.6, '07b_grin_cu': 1.0, '07c_dutch': 1.1, '08a_hide': 1.0, '08p1_peer': 1.0, '08p2_ots': 1.0, '08a2_side': 1.0,
+            '08b_legs': 0.7, '09_morning': 0.8, '10_roof_cat': 0.1, '11_loop': 0.0}
+    def ex(tau):   # real clock
+        cur = shot_at_tau(tau)
         e = EXPO.get(cur['n'], 1.0) + opts.exposure
-        if t >= 21.0: e -= 8.0 * smooth((t - 21.0) / 0.9)
-        if t < 2 / 30.0: e -= 2.5 * (1 - t / (2 / 30.0))       # frame 1-2 rise out of black (loop seam)
+        if tau >= 29.25: e -= 8.0 * smooth((tau - 29.25) / 0.68)
+        if tau < 2 / 30.0: e -= 2.5 * (1 - tau / (2 / 30.0))       # rise out of black (loop seam)
         return e
-    bake(scene, 'view_settings.exposure', 0, ex, 'CONSTANT')
+    bake(scene, 'view_settings.exposure', 0, ex, 'CONSTANT', real=True)
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'
 
 # ------------------------------------------------------------ grinner rim light (always behind it relative to the camera)
 def grinner_rim():
     rl = light('g_rim', 'POINT', PARK, 0, (0.5, 0.78, 1.0), 0.15)
-    def shot_at(t):
-        cur = SHOTS[0]
-        for s_ in SHOTS:
-            if s_['t0'] <= t: cur = s_
-        return cur
     cache = {}
     def st(t):
-        if t in cache: return cache[t]
-        if not g_visible(t) or t < 1.0 or 3.5 <= t < 5.0: cache[t] = (PARK, 0.0); return cache[t]
-        s_ = shot_at(t); u = clamp((t - s_['t0']) / (s_['t1'] - s_['t0']))
+        kf = CTX['f']
+        if kf in cache: return cache[kf]
+        if not g_visible(t) or t < 1.0 or 3.5 <= t < 5.0 or BEAT() == 'look': cache[kf] = (PARK, 0.0); return cache[kf]
+        tau = RT(); s_ = shot_at_tau(tau); u = clamp((tau - s_['t0']) / (s_['t1'] - s_['t0']))
         cam = Vector(s_['cam'](u, t)); c = g_pt(t, 'chest'); d = c - cam; d.z = 0
         d = d.normalized() if d.length > 1e-3 else Vector((0, 1, 0))
         p = c + d * 0.85 + Vector((0, 0, 0.65)); p.x = clamp(p.x, -2.85, 4.5); p.y = clamp(p.y, -2.85, 3.9); p.z = min(p.z, 2.8)
-        cache[t] = (tuple(p), 50.0); return cache[t]
+        cache[kf] = (tuple(p), 95.0 if DROP <= t < 8.75 else 55.0); return cache[kf]
     bake_vec(rl, 'location', lambda t: st(t)[0], interp='CONSTANT')
     bake(rl.data, 'energy', 0, lambda t: st(t)[1], 'CONSTANT')
 
@@ -1500,15 +1691,15 @@ def lookdev_main():
     shoot(4, 'crawl', Vector((1.3, -2.6, 0.75)), Vector((0.0, -0.35, 0.45)), 28, 5.6, 40)
 
 # ------------------------------------------------------------ main
-EXTRA_STILLS = [(0.0667, '01_hook_splat'), (8.07, '06_peek'), (7.6, '05b_cat_hang'), (9.98, '07c_drag'), (12.95, '08b_exit'), (21.95, '11_end')]
+EXTRA_STILLS = [(0.0667, '01_hook_splat'), (13.57, '06_peek'), (12.9, '05b_cat_hang'), (16.0, '07c_drag'), (22.7, '08b_exit'), (29.95, '11_end')]
 def main():
     if opts.mode == 'lookdev':
         lookdev_main(); return
     build_set(); build_door(); splinters(); rain()
     # blocky blood that is there in the morning: pooled where Lily was hit, smears on the walls
-    decal('smear1', (-0.35, 3.15, 0.007), 1.1, 14, 0.6, visible=lambda t: t >= MORNING)
-    decal('smear_wall', (2.99, 1.55, 1.15), 0.8, 17, 0.0, visible=lambda t: t >= MORNING).rotation_euler = (0, math.radians(-90), 0)
-    decal('smear_wall2', (-0.9, 3.99, 1.3), 0.9, 18, 0.0, visible=lambda t: t >= MORNING).rotation_euler = (math.radians(90), 0, 0)
+    decal('smear1', (-0.35, 3.15, 0.007), 1.1, 14, 0.6, visible=lambda t: t >= MORNING, deep=True)
+    decal('smear_wall', (2.99, 1.55, 1.4), 0.8, 17, 0.0, visible=lambda t: t >= MORNING, deep=True).rotation_euler = (0, math.radians(-90), 0)
+    decal('smear_wall2', (-0.9, 3.99, 1.55), 0.9, 18, 0.0, visible=lambda t: t >= MORNING, deep=True).rotation_euler = (math.radians(90), 0, 0)
     morning_air()
     cast = build_cast()
     grinner = Grinner('grinner'); grinner.bake(g_state)
