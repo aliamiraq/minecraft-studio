@@ -1,0 +1,53 @@
+name: EP2 THE CAT CAME BACK (post only)
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'render run whose part-* artifacts to combine'
+        required: true
+      run_id2:
+        description: 'optional second render run (half 1)'
+        default: ''
+      mode:
+        default: 'draft'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        if: github.event.inputs.run_id2 != ''
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.run_id2 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build video
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          mkdir -p renders/ep2
+          bash ep2/post.sh parts renders/ep2/the_cat_came_back_${{ github.event.inputs.mode }}.mp4
+          ls -la renders/ep2
+      - name: Release + commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "ep2-${{ github.event.inputs.mode }}-${{ github.run_id }}" renders/ep2/*.mp4 --target ${GITHUB_REF_NAME} --title "THE CAT CAME BACK ${{ github.event.inputs.mode }}" --notes-file ep2/DESCRIPTION.txt --prerelease || true
+          find renders/ep2 -name '*.mp4' -size +95M -delete
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin ${GITHUB_REF_NAME} || true
+          git add renders/ep2/*.mp4 || true
+          git commit -m "EP2 ${{ github.event.inputs.mode }} video [skip ci]" || exit 0
+          git push

@@ -1,0 +1,139 @@
+name: EP2 THE CAT CAME BACK (Blender render)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preview (1 still per shot, single job) | draft (360x640) | full (720x1280) | native (1080x1920)'
+        default: 'preview'
+      shards:
+        description: 'parallel machines (6 max; preview always 1)'
+        default: '4'
+      frames:
+        description: 'optional comma list of frames to render as stills (test)'
+        default: ''
+      half:
+        description: 'all | 0 | 1 (chained runs: half 0 then half 1, then post)'
+        default: 'all'
+      prev_run:
+        description: 'run id of half 0 (set automatically for half 1)'
+        default: ''
+      exposure:
+        description: 'global exposure offset (stops)'
+        default: '0'
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: ep2-${{ github.event.inputs.mode }}
+  cancel-in-progress: false
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 6 ] && SH=6; [ "$SH" -lt 1 ] && SH=1
+          [ "${{ github.event.inputs.mode }}" = "preview" ] && SH=1
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 ffmpeg > /dev/null
+      - name: Render shard
+        run: |
+          set -o pipefail
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P ep2/film.py -- \
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out \
+            --frames '${{ github.event.inputs.frames }}' --half '${{ github.event.inputs.half }}' --exposure '${{ github.event.inputs.exposure }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 300
+          ls out | wc -l
+      - name: Encode segment
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == ''
+        run: |
+          FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
+          mkdir -p seg
+          ffmpeg -y -loglevel error -framerate 30 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_${{ github.event.inputs.half }}_$(printf %03d ${{ matrix.shard }}).mp4
+          rm -rf out && mkdir out && mv seg/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: out/
+          retention-days: 5
+  combine:
+    needs: [render]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Chain halves
+        if: github.event.inputs.half == '0' || github.event.inputs.half == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event.inputs.half }}" = "0" ]; then
+            gh workflow run ep2.yml --ref ${GITHUB_REF_NAME} -f mode=${{ github.event.inputs.mode }} -f shards=${{ github.event.inputs.shards }} -f half=1 -f prev_run=${{ github.run_id }} -f exposure=${{ github.event.inputs.exposure }}
+          else
+            gh workflow run ep2-post.yml --ref ${GITHUB_REF_NAME} -f run_id=${{ github.event.inputs.prev_run }} -f run_id2=${{ github.run_id }} -f mode=${{ github.event.inputs.mode }}
+          fi
+      - name: Build output
+        if: github.event.inputs.half == 'all' || github.event.inputs.half == ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          mkdir -p renders/ep2
+          if [ -n "${{ github.event.inputs.frames }}" ]; then
+            mkdir -p renders/ep2/test && cp parts/f_*.png renders/ep2/test/
+          elif [ "${{ github.event.inputs.mode }}" = "preview" ]; then
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=216:384,tile=4x4:padding=4:color=black" -frames:v 1 renders/ep2/preview_sheet.jpg
+            rm -rf renders/ep2/preview && mkdir -p renders/ep2/preview && cp parts/f_*.png renders/ep2/preview/
+          else
+            bash ep2/post.sh parts renders/ep2/the_cat_came_back_${{ github.event.inputs.mode }}.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        if: github.event.inputs.half == 'all' || github.event.inputs.half == ''
+        with:
+          name: ep2-output
+          path: renders/ep2/
+      - name: Publish video to a release
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.frames == '' && (github.event.inputs.half == 'all' || github.event.inputs.half == '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "ep2-${{ github.event.inputs.mode }}-${{ github.run_id }}" renders/ep2/*.mp4 --target ${GITHUB_REF_NAME} --title "THE CAT CAME BACK ${{ github.event.inputs.mode }} (run ${{ github.run_id }})" --notes-file ep2/DESCRIPTION.txt --prerelease || true
+          find renders/ep2 -name '*.mp4' -size +95M -delete
+      - name: Commit output
+        if: github.event.inputs.half == 'all' || github.event.inputs.half == ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin ${GITHUB_REF_NAME} || true
+          git add renders
+          git commit -m "EP2 ${{ github.event.inputs.mode }} [skip ci]" || exit 0
+          git push
