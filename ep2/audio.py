@@ -1,0 +1,337 @@
+# EP2 "THE CAT CAME BACK" - sound design + score, 100% synthesized (numpy/scipy) + CC0 SFX (sfx-library branch).
+# Seamless loop: everything is rendered on a circular timeline (tails past 22 s wrap onto the start, drones use
+# frequencies that are whole multiples of 1/22 Hz) and the master dynamics run on the tiled signal.
+# Usage: python3 ep2/audio.py out.wav [--sfx assets/sfx]   (sfx dir = assets/sfx from branch sfx-library)
+import numpy as np, subprocess, sys, os, argparse
+from scipy import signal
+
+ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('--sfx', default='assets/sfx')
+ap.add_argument('--lufs', type=float, default=-11.0)
+A = ap.parse_args()
+SR = 48000; DUR = 22.0; N = int(SR * DUR); PAD = int(SR * 4)
+L = np.zeros(N + PAD); R = np.zeros(N + PAD)
+rng = np.random.default_rng(2)
+DROP, MORNING = 8.0, 13.5
+CUTS = [1.0, 3.5, 5.0, 6.5, 7.2, 8.0, 8.5, 9.2, 9.8, 10.5, 12.0, 13.5, 17.0, 20.0]
+HIT0 = 6 / 30.0 - 1 / 30.0     # frame 6 of the hook
+
+def tt(d): return np.arange(int(d * SR)) / SR
+def qf(f): return round(f * DUR) / DUR          # loop-periodic frequency
+def add(sig, t, g=1.0, pan=0.0, wrap=True):
+    """place mono or (2,n) stereo signal at time t (s); negative t / tails wrap around the loop"""
+    i = int(round(t * SR))
+    st = sig if sig.ndim == 2 else np.vstack([sig, sig])
+    if st is sig: l, r = st[0] * g, st[1] * g
+    else:
+        gl, gr = np.cos((pan + 1) * np.pi / 4) * 1.4142, np.sin((pan + 1) * np.pi / 4) * 1.4142
+        l, r = sig * g * gl, sig * g * gr
+    for ch, s in ((L, l), (R, r)):
+        idx = (np.arange(len(s)) + i) % N if wrap else np.arange(len(s)) + i
+        np.add.at(ch, idx, s)
+def env_ar(n, a, r, sus=0.0):
+    a_ = max(1, int(a * SR)); e = np.ones(n)
+    e[:a_] = np.linspace(0, 1, a_) ** 2 if a_ < n else np.linspace(0, 1, n)[:n]
+    tail = np.arange(n - a_) / SR
+    e[a_:] = np.exp(-tail * r) * (1 - sus) + sus
+    return e
+def bp(x, lo, hi, order=2):
+    sos = signal.butter(order, [lo, hi], 'bandpass', fs=SR, output='sos'); return signal.sosfilt(sos, x)
+def lp(x, f, order=2):
+    sos = signal.butter(order, f, 'lowpass', fs=SR, output='sos'); return signal.sosfilt(sos, x)
+def hp(x, f, order=2):
+    sos = signal.butter(order, f, 'highpass', fs=SR, output='sos'); return signal.sosfilt(sos, x)
+def noise(d): return rng.standard_normal(int(d * SR))
+def osc(freq, d, kind='sin', ph=0.0):
+    f = np.broadcast_to(freq, (int(d * SR),)) if np.ndim(freq) == 0 else freq
+    p = 2 * np.pi * np.cumsum(f) / SR + ph
+    if kind == 'sin': return np.sin(p)
+    if kind == 'saw': return 2 * ((p / (2 * np.pi)) % 1.0) - 1
+    if kind == 'sq': return np.sign(np.sin(p))
+    if kind == 'tri': return 2 * np.abs(2 * ((p / (2 * np.pi)) % 1.0) - 1) - 1
+_IR = {}
+def ir(name, dur, decay, bright):
+    if name not in _IR:
+        n = int(dur * SR); t = np.arange(n) / SR; r2 = np.random.default_rng(hash(name) % 1000)
+        irs = []
+        for c in range(2):
+            x = r2.standard_normal(n) * np.exp(-t * decay)
+            x = lp(x, bright); x[:int(0.004 * SR)] *= np.linspace(0, 1, int(0.004 * SR))
+            irs.append(x / np.sqrt(np.sum(x ** 2)))
+        _IR[name] = irs
+    return _IR[name]
+def verb(x, space='cabin', wet=0.3):
+    """mono in -> stereo out with a synthetic room"""
+    spec = {'cabin': (0.9, 7.5, 5500), 'out': (2.2, 3.2, 7000), 'big': (3.5, 2.0, 6000), 'morning': (1.2, 5.0, 8000)}[space]
+    il, irr = ir(space, *spec)
+    yl = signal.fftconvolve(x, il)[:len(x) + len(il) - 1]; yr = signal.fftconvolve(x, irr)[:len(x) + len(irr) - 1]
+    d = np.zeros(len(yl)); d[:len(x)] = x
+    return np.vstack([d * (1 - wet) + yl * wet, d * (1 - wet) + yr * wet])
+def load(rel, speed=1.0):
+    p = os.path.join(A.sfx, rel)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '1', '-ar', str(int(SR / speed)), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(np.float64)
+    return x / (np.max(np.abs(x)) + 1e-9)
+def curve(keys, n=N):
+    """piecewise-linear automation (t, value) over the loop"""
+    ts = np.arange(n) / SR; k = np.array(keys, float)
+    return np.interp(ts, k[:, 0], k[:, 1])
+
+# =================================================================== BEDS (full-length, loop periodic)
+T_ = np.arange(N) / SR
+# 1) sub-bass drone: 36 Hz family, slow beating, swells into the drop, lighter (higher, softer) in the morning
+f0 = qf(36.0)
+sub = (np.sin(2 * np.pi * f0 * T_) + 0.5 * np.sin(2 * np.pi * qf(f0 * 1.5 + 0.1) * T_) + 0.35 * np.sin(2 * np.pi * qf(f0 * 2.01) * T_)
+       + 0.25 * np.sin(2 * np.pi * qf(54.5) * T_ + 1.3 * np.sin(2 * np.pi * qf(0.27) * T_)))
+sub = np.tanh(1.4 * sub) * (0.75 + 0.25 * np.sin(2 * np.pi * qf(0.18) * T_))
+g_sub = curve([(0, .55), (1.0, .32), (3.5, .38), (6.4, .55), (6.5, .07), (7.2, .1), (7.95, .75), (8.0, 1.0), (10.5, .8), (13.4, .7),
+               (13.5, .1), (17, .12), (19.9, .25), (21.0, .55), (22, .55)])
+add(sub * g_sub * 0.55, 0)
+# dark pad: detuned saws (minor 2nd cluster), lowpassed - tension that climbs to the drop
+pad = np.zeros(N)
+for f, ph in ((qf(73.4), 0), (qf(77.8), 1), (qf(110.0), 2), (qf(116.5), 3), (qf(146.8), 4)):
+    pad += osc(f * (1 + 0.003 * np.sin(2 * np.pi * qf(0.13) * T_ + ph)), DUR, 'saw', ph)
+pad_dark = lp(pad, 380); pad_open = lp(pad, 1500)
+g_pad = curve([(0, .0), (1.0, .05), (3.5, .1), (5.0, .16), (6.4, .22), (6.5, .0), (7.2, .03), (7.98, .34), (8.0, 0), (10.5, 0),
+               (10.6, .1), (13.4, .14), (13.5, 0), (22, 0)])
+g_open = curve([(0, 0), (5.0, 0), (7.98, 1.0), (8.0, 0), (22, 0)])
+add(pad_dark * g_pad * (1 - g_open) * 0.12 + pad_open * g_pad * g_open * 0.10, 0, pan=0)
+# 2) rain bed: muffled indoors, opens at the window shot and when the door is gone; none in the morning
+rn = noise(DUR)
+rain_open = hp(lp(rn, 9000), 300) * 0.5 + bp(noise(DUR), 2500, 7000) * 0.3
+rain_muff = lp(rn, 650, 4) * 1.8
+# droplet ticks on the roof/glass
+for i in range(500):
+    t = rng.uniform(0, MORNING)
+    k = np.exp(-tt(0.02) * 300) * np.sin(2 * np.pi * rng.uniform(1800, 4500) * tt(0.02))
+    j = int(t * SR); rain_open[j:j + len(k)] += k * rng.uniform(0.05, 0.25) * (j + len(k) < N)
+g_muff = curve([(0, 0), (0.2, .55), (1.0, .5), (3.4, .5), (3.6, .35), (5.0, .45), (6.45, .35), (6.55, .06), (7.2, .1), (8.0, .2), (8.01, .1), (13.45, .1), (13.5, 0), (21.9, 0), (22, 0)])
+g_ropen = curve([(0, 0), (0.25, 0.05), (3.4, .04), (3.6, .32), (4.9, .3), (5.1, .05), (6.5, .03), (7.99, .03), (8.0, .55), (8.5, .4), (10.5, .4),
+                 (12.0, .3), (13.45, .3), (13.5, 0), (22, 0)])
+rs = np.vstack([rain_open, np.roll(rain_open, 1777)])
+add(np.vstack([rain_muff * g_muff + rs[0] * g_ropen, np.roll(rain_muff, 911) * g_muff + rs[1] * g_ropen]) * 0.22, 0)
+# 3) candle crackle (1.0 - 8.0), louder in the candle close-up
+g_cand = curve([(0, .3), (1.0, .55), (6.4, .55), (6.5, .6), (7.2, .45), (7.99, .7), (8.0, 0), (22, 0)])
+cr = np.zeros(N)
+for i in range(420):
+    t = rng.uniform(0.05, 7.98); j = int(t * SR); d = rng.uniform(0.002, 0.012)
+    k = noise(d) * np.exp(-tt(d) * rng.uniform(300, 900)); cr[j:j + len(k)] += k * rng.uniform(0.1, 1.0) ** 2
+cr = bp(cr, 900, 7000) + lp(noise(DUR), 300) * 0.04 * (1 + np.sin(2 * np.pi * qf(5.3) * T_))   # + soft flame flutter
+add(cr * g_cand * 0.32, 0, pan=0.25)
+# 4) morning: warm air + birds
+air = bp(noise(DUR), 160, 1100) * 0.5 + bp(noise(DUR), 1500, 5000) * 0.1
+g_air = curve([(0, 0), (MORNING - 0.01, 0), (MORNING + 0.4, .55), (19.8, .5), (21.3, .1), (22, 0)])
+add(np.vstack([air, np.roll(air, 3001)]) * g_air * 0.25, 0)
+def bird(t, pan, base, n=4):
+    for k in range(n):
+        d = rng.uniform(0.05, 0.11); x = tt(d)
+        f = base * (1 + 0.5 * np.sin(np.pi * x / d)) * rng.uniform(0.9, 1.1) + 300 * np.sin(2 * np.pi * 38 * x)
+        add(osc(f, d) * np.sin(np.pi * x / d) ** 2 * 0.09, t + k * rng.uniform(0.09, 0.15), pan=pan)
+for t in np.arange(MORNING + 0.3, 21.2, 0.55):
+    if rng.random() < 0.75: bird(t + rng.uniform(0, 0.3), rng.uniform(-0.8, 0.8), rng.uniform(2600, 4200), rng.integers(2, 6))
+
+# =================================================================== MUSIC: music-box motif for the cat
+def mbox(freq, d=1.6, g=1.0):
+    x = tt(d); s = np.zeros(len(x))
+    for h, a, dec in ((1, 1, 3.5), (2.76, .35, 7), (5.4, .2, 12), (8.93, .1, 18)):
+        s += a * np.sin(2 * np.pi * freq * h * x) * np.exp(-x * dec)
+    s[:96] *= np.linspace(0, 1, 96)
+    return s * g
+NOTE = lambda m: 440 * 2 ** ((m - 69) / 12)
+motif = [(81, 0.0), (84, 0.36), (88, 0.72), (87, 1.08), (84, 1.62), (80, 1.98)]     # A5 C6 E6 D#6 C6 G#5 (eerie)
+mb_dry = np.zeros(int(4 * SR))
+for m, dt in motif:
+    s = mbox(NOTE(m)); j = int(dt * SR); mb_dry[j:j + len(s)] += s[:len(mb_dry) - j]
+mb = verb(mb_dry * 0.11, 'big', 0.45)
+add(mb * 0.85, 1.15)                            # cabin, the sleeping cat
+add(verb(mb_dry[:int(2.5 * SR)] * 0.08, 'big', 0.6) * 0.8, 14.3)     # morning, distant, slower feel
+detuned = np.zeros(int(4 * SR))
+for m, dt in motif[:4]:
+    s = mbox(NOTE(m) * 0.997, 2.0); j = int(dt * 1.15 * SR); detuned[j:j + len(s)] += s[:len(detuned) - j]
+add(verb(detuned * 0.12, 'big', 0.5), 17.6)     # roof cat, detuned
+# glint chime at 18.45 (cat eyes) + low tone
+x = tt(2.5)
+chime = sum(np.sin(2 * np.pi * NOTE(96) * h * x) * np.exp(-x * (4 + 3 * h)) / h for h in (1, 2.01, 3.03))
+add(verb(chime * 0.12, 'big', 0.55), 18.42, pan=0.1)
+low = np.sin(2 * np.pi * 55 * x) * np.minimum(1, x * 2) * np.exp(-np.maximum(0, x - 1.0) * 2)
+add(low * 0.25, 18.45)
+
+# =================================================================== FX
+def whoosh(t, d=0.32, g=1.0, pan=0.0, up=True):
+    x = tt(d); n = noise(d)
+    fc = np.where(x < d * 0.6, 400 + 5000 * (x / (d * 0.6)) ** 2, 5400 - 4000 * (x - d * 0.6) / (d * 0.4)) if up else 3000 * np.exp(-x * 8) + 300
+    y = np.zeros(len(n)); blk = 480
+    for b in range(0, len(n), blk):
+        f = max(200, min(15000, fc[b])); seg = n[max(0, b - 256): b + blk]
+        y[b:b + blk] = bp(seg, f * 0.6, min(f * 1.6, 20000))[-len(y[b:b + blk]):]
+    e = np.sin(np.pi * x / d) ** 1.5
+    add(np.vstack([y * e, np.roll(y, 211) * e]) * 0.5 * g, t - d * 0.6, pan=pan)
+for c in CUTS:
+    g = {8.0: 1.4, 13.5: 0.7, 20.0: 0.5, 6.5: 0.25, 7.2: 0.35}.get(c, 1.0)
+    whoosh(c, 0.3 if c not in (13.5,) else 0.5, g, pan=rng.uniform(-0.4, 0.4))
+
+def boom(t, g=1.0, f_hi=110, f_lo=28, d=2.2, space='big'):
+    x = tt(d); f = f_lo + (f_hi - f_lo) * np.exp(-x * 9)
+    b = np.tanh(2.5 * osc(f, d)) * env_ar(len(x), 0.002, 2.2)
+    click = hp(noise(0.04), 1500) * np.exp(-tt(0.04) * 120)
+    body = lp(noise(0.6), 900) * np.exp(-tt(0.6) * 9)
+    m = np.zeros(len(x)); m += b; m[:len(click)] += click * 0.7; m[:len(body)] += body * 0.8
+    add(verb(m, space, 0.25) * g, t)
+def screech(t, d=0.7, g=1.0, f0=1300, rise=1.6, pan=0.0):
+    x = tt(d); f = f0 * (1 + (rise - 1) * (x / d) ** 0.7) * (1 + 0.04 * np.sin(2 * np.pi * 31 * x))
+    s = osc(f, d, 'saw') + 0.6 * osc(f * 1.507, d, 'saw') + 0.5 * osc(f * 0.5 * (1 + 0.01 * np.sin(2 * np.pi * 7 * x)), d, 'sq')
+    s = bp(s, 900, 7000) + bp(noise(d), 2500, 9000) * 0.6
+    s = np.tanh(2.0 * s) * env_ar(len(x), 0.01, 3.0 / d)
+    add(verb(s, 'cabin', 0.35) * g * 0.35, t, pan=pan)
+def heartbeat(t, g=1.0):
+    for k, (dt, a) in enumerate(((0, 1.0), (0.17, 0.7))):
+        x = tt(0.25); s = np.sin(2 * np.pi * (48 + 30 * np.exp(-x * 30)) * x) * np.exp(-x * 18)
+        add(lp(s, 200) * a * g * 0.9, t + dt)
+def sfx(rel, t, g=1.0, speed=1.0, pan=0.0, space=None, wet=0.3, lpf=None, rev=False):
+    x = load(rel, speed)
+    if rev: x = x[::-1]
+    if lpf: x = lp(x, lpf)
+    add(verb(x, space, wet) * g if space else x * g, t, pan=pan)
+
+# --- HOOK (0.0 - 1.0): reverse swell arrives from the loop tail, HIT on f6 + screech stab + door-wood crack
+boom(HIT0, 1.35, 130, 30, 2.6)
+screech(HIT0, 0.55, 1.1, 1500, 1.25, pan=-0.1)
+sfx('creature/roar_01.ogg', HIT0 + 0.01, 0.55, speed=1.35, space='cabin', wet=0.3)
+sfx('impact/impactwood_heavy_000.ogg', HIT0, 0.7, speed=0.7, space='cabin')
+# a breath right before the hit (inside the swell)
+br = bp(noise(0.35), 400, 2500) * np.sin(np.pi * tt(0.35) / 0.35) ** 2
+add(br * 0.18, HIT0 - 0.36, pan=0.2)
+# --- cabin: creaks, page turn, cat purr
+sfx('wood_metal/wood_squeak_01.ogg', 1.6, 0.22, speed=0.6, pan=-0.5, space='cabin', wet=0.45)
+sfx('rpg/book_01.ogg' if os.path.exists(os.path.join(A.sfx, 'rpg/book_01.ogg')) else 'rpg/item_wood_01.ogg', 2.55, 0.18, pan=0.4, space='cabin')
+purr = lp(noise(2.2), 300) * (0.5 + 0.5 * np.sin(2 * np.pi * 26 * tt(2.2))) * np.sin(np.pi * tt(2.2) / 2.2)
+add(purr * 0.14, 1.2, pan=0.5)
+sfx('wood_metal/wood_squeak_02.ogg', 3.05, 0.16, speed=0.5, pan=0.6, space='cabin', wet=0.5)
+# --- window: zombie eyes - glassy tick, low groan, eerie tone swell
+sfx('break_fall_hit/bfh1_glass_hit_01.ogg', 4.15, 0.35, speed=0.8, pan=-0.3, space='cabin', wet=0.4)
+sfx('creature/monster_04.ogg', 4.25, 0.3, speed=0.7, pan=-0.3, space='out', wet=0.5, lpf=1800)
+x = tt(1.6); tone = (np.sin(2 * np.pi * 622 * x) + np.sin(2 * np.pi * 659 * x)) * np.sin(np.pi * x / 1.6) ** 2
+add(verb(tone * 0.05, 'big', 0.6), 3.6)
+# --- Nova push: heartbeat (slow), cat ears (soft chirp)
+for k in range(4): heartbeat(5.05 + k * 0.72, 0.8 + 0.1 * k)
+sfx('cat/cat_meows_-_tiny_tito.ogg', 5.5, 0.12, speed=0.85, pan=0.4, space='cabin', wet=0.5)
+# --- near silence: single creak, flame flutter (in crackle bed), handle squeal + rising sweep
+sfx('wood_metal/wood_cracking_01.ogg', 6.75, 0.25, speed=0.55, pan=0.6, space='cabin', wet=0.5)
+sfx('rpg/lock_01.ogg', 7.25, 0.45, speed=0.55, pan=0.55, space='cabin', wet=0.25)
+x = tt(0.7); sq = bp(osc(900 + 500 * x / 0.7 + 30 * np.sin(2 * np.pi * 11 * x), 0.7, 'saw'), 700, 4000) * np.sin(np.pi * x / 0.7)
+add(verb(sq * 0.06, 'cabin', 0.3), 7.3, pan=0.55)
+x = tt(0.8); sw = bp(noise(0.8), 300, 9000) * (x / 0.8) ** 3
+sweep = osc(200 * 2 ** (4 * (x / 0.8) ** 2), 0.8, 'saw') * (x / 0.8) ** 2
+add(verb(sw * 0.4 + bp(sweep, 200, 6000) * 0.15, 'big', 0.3), 7.2)
+br = bp(noise(0.6), 300, 2000) * np.sin(np.pi * tt(0.6) / 0.6) ** 2
+add(br * 0.1, 7.35, pan=0.6)
+# --- DROP 8.0: door smash + huge hit + screech + candle out
+boom(DROP, 1.6, 140, 26, 3.0)
+sfx('wood_metal/wood_slam_01.ogg', DROP, 1.0, speed=0.75, pan=0.5, space='cabin', wet=0.3)
+sfx('wood_metal/wood_breaking_01.ogg', DROP + 0.02, 0.8, speed=0.8, pan=0.4, space='cabin', wet=0.3)
+sfx('break_fall_hit/bfh1_wood_breaking_02.ogg', DROP + 0.05, 0.6, pan=0.2, space='cabin')
+for k, tt_ in enumerate((0.25, 0.42, 0.6, 0.85)):
+    sfx('wood_metal/wood_falling_0%d.ogg' % (k + 1), DROP + tt_, 0.3, pan=rng.uniform(-0.6, 0.6), space='cabin')
+screech(DROP + 0.05, 0.9, 1.4, 1200, 1.9, pan=0.3)
+sfx('creature/roar_02.ogg', DROP + 0.1, 0.6, speed=1.2, space='cabin', wet=0.35, pan=0.3)
+x = tt(0.35); puff = bp(noise(0.35), 200, 2000) * np.exp(-x * 9)
+add(puff * 0.25, DROP + 0.02, pan=-0.2)              # candle blown out
+# claws scrabbling across planks during the crawl (8.0-10.0) and the exit (11.5-13.5, muffled from under the table)
+def claws(t0, t1, g, lpf=None, pan0=0.3, pan1=-0.3, rate=0.09):
+    t = t0
+    while t < t1:
+        u = (t - t0) / (t1 - t0)
+        sfx('impact/footstep_wood_00%d.ogg' % rng.integers(0, 5), t, g * rng.uniform(0.6, 1.0), speed=rng.uniform(1.4, 1.9),
+            pan=pan0 + (pan1 - pan0) * u, space='cabin', wet=0.25, lpf=lpf)
+        t += rate * rng.uniform(0.7, 1.3)
+claws(8.1, 10.0, 0.42)
+# --- quick cuts: Lily's scream (synth stab, no voice), grin screech, pounce impact
+x = tt(0.75); f = 880 * (1 + 0.25 * np.sin(np.pi * x / 0.75)) * (1 + 0.03 * np.sin(2 * np.pi * 7 * x))
+scr = sum(bp(osc(f * h, 0.75, 'saw'), 700 * h, 3200 * h) / h for h in (1, 1.5, 2))
+scr = np.tanh(2.2 * scr) * env_ar(len(x), 0.03, 2.5) + bp(noise(0.75), 2000, 8000) * 0.3 * env_ar(len(x), 0.02, 4)
+add(verb(scr * 0.2, 'cabin', 0.35), 8.5, pan=-0.35)
+boom(8.5, 0.6, 90, 32, 1.2, 'cabin')
+screech(9.2, 0.6, 1.2, 1700, 1.35, pan=0.15)
+sfx('creature/attack_02.ogg', 9.25, 0.5, speed=0.9, space='cabin', pan=0.1)
+boom(10.0, 0.9, 120, 30, 1.6, 'cabin')
+sfx('creature/attack_04.ogg', 9.98, 0.6, speed=0.85, space='cabin', pan=-0.4)
+sfx('impact/impactwood_heavy_002.ogg', 10.02, 0.7, speed=0.8, space='cabin', pan=-0.4)
+# --- hiding: fast heartbeat, held breath, muffled claws, blood drips
+for k in range(7): heartbeat(10.6 + k * 0.42, 1.0)
+br = bp(noise(1.4), 250, 1600) * np.sin(np.pi * tt(1.4) / 1.4) ** 3
+add(br * 0.07, 10.7, pan=0.05)
+claws(11.5, 13.4, 0.3, lpf=2500, pan0=-0.6, pan1=0.7, rate=0.12)
+sfx('creature/misc_05.ogg', 12.3, 0.35, speed=0.7, space='cabin', wet=0.4, lpf=3000, pan=0.2)
+for td in (11.6, 12.2, 12.8):
+    x = tt(0.12); drip = np.sin(2 * np.pi * (900 - 500 * x / 0.12) * x) * np.exp(-x * 45)
+    add(verb(drip * 0.22, 'cabin', 0.35), td, pan=rng.uniform(-0.3, 0.3))
+# --- morning: door creaks on its broken hinge
+sfx('wood_metal/wood_squeak_01.ogg', 14.4, 0.28, speed=0.45, pan=0.5, space='morning', wet=0.35)
+sfx('rpg/dooropen_1.ogg', 15.8, 0.2, speed=0.6, pan=0.55, space='morning', wet=0.35)
+sfx('cat/cat_meows_-_food_time_11.ogg', 17.25, 0.14, speed=0.8, pan=0.0, space='out', wet=0.5)
+# --- loop tail: reverse swell (reversed hit + noise riser) that resolves exactly into the HIT on f6
+d = 22.0 - 20.35 + HIT0
+x = tt(d); riser = bp(noise(d), 200, 8000) * (x / d) ** 4
+revhit = load('impact/impactwood_heavy_000.ogg', 0.7); revhit = verb(revhit, 'big', 0.7)[0][::-1]
+sw = osc(60 * 2 ** (3.5 * (x / d) ** 3), d, 'saw') * (x / d) ** 3
+swell = riser * 0.5 + bp(sw, 60, 3000) * 0.18
+swell[-len(revhit):] += revhit[-len(swell):] * 0.8 if len(revhit) <= len(swell) else revhit[-len(swell):] * 0.8
+swell[-int(0.012 * SR):] *= np.linspace(1, 0, int(0.012 * SR))
+add(swell, 20.35, g=0.9)
+ssub = np.sin(2 * np.pi * 36 * x) * (x / d) ** 2
+add(ssub * 0.25, 20.35)
+
+# =================================================================== fold the tail back to the start (seamless loop)
+L[:PAD] += L[N:N + PAD]; R[:PAD] += R[N:N + PAD]
+X = np.vstack([L[:N], R[:N]])
+X = hp(X, 22, 2)
+
+# =================================================================== master: glue compressor + true-peak limiter (circular)
+def lufs(x):
+    import tempfile, re
+    with tempfile.NamedTemporaryFile(suffix='.wav') as f:
+        wav(f.name, x)
+        out = subprocess.run(['ffmpeg', '-nostats', '-i', f.name, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    I = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', out)[-1]); tp = float(re.findall(r'Peak:\s+(-?[\d.]+) dBFS', out)[-1])
+    return I, tp
+def wav(path, x):
+    import wave
+    y = np.clip(x, -1, 1); y = (y.T * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(y.tobytes())
+def smooth_env(e, att, rel):
+    # one-pole attack/release follower (block-vectorised via scipy lfilter on a max-hold)
+    a = np.exp(-1 / (att * SR)); r = np.exp(-1 / (rel * SR))
+    y = signal.lfilter([1 - r], [1, -r], e)            # release smoothing
+    return np.maximum(e, y)
+def compress(x, thr_db=-18, ratio=2.5, att=0.01, rel=0.15):
+    lvl = np.sqrt(signal.lfilter([1 - np.exp(-1 / (0.01 * SR))], [1, -np.exp(-1 / (0.01 * SR))], np.mean(x ** 2, 0)) + 1e-12)
+    db = 20 * np.log10(lvl); over = np.maximum(0, db - thr_db); gr = over * (1 - 1 / ratio)
+    g = 10 ** (-smooth_env(gr, att, rel) / 20)
+    return x * g
+def limiter(x, ceil_db=-1.3, look=0.004, rel=0.06):
+    c = 10 ** (ceil_db / 20)
+    up = signal.resample_poly(x, 4, 1, axis=1)
+    pk = np.max(np.abs(up), 0).reshape(-1, 4).max(1)[:x.shape[1]]
+    need = np.maximum(1.0, pk / c)
+    w = int(look * SR)
+    from numpy.lib.stride_tricks import sliding_window_view
+    padd = np.concatenate([need, np.ones(w)])
+    hold = sliding_window_view(padd, w + 1).max(1)[:len(need)]
+    gr = smooth_env(hold, look, rel)
+    k = np.ones(w) / w; gr = np.maximum(np.convolve(gr, k, 'same'), hold)   # smooth attack inside the lookahead
+    return x / gr
+def master(x, gain):
+    t3 = np.concatenate([x, x, x], 1) * gain        # circular processing so the loop point stays seamless
+    t3 = compress(t3, -16, 1.8, 0.02, 0.25)
+    t3 = np.tanh(t3 * 1.15) / 1.15                  # gentle saturation
+    for _ in range(2): t3 = limiter(t3, -1.4)
+    return t3[:, N:2 * N]
+g = 1.0
+for it in range(10):
+    Y = master(X, g); I, tp = lufs(Y)
+    print('iter', it, 'gain %.3f' % g, 'I %.2f LUFS' % I, 'TP %.2f dBTP' % tp, flush=True)
+    if abs(I - A.lufs) < 0.3 and tp <= -1.0: break
+    g *= 10 ** ((A.lufs - I) / 20 * 1.15)
+wav(A.out, Y)
+print('wrote', A.out, 'I=%.2f LUFS TP=%.2f dBTP' % (I, tp))
