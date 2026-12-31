@@ -394,7 +394,7 @@ LEAF = mat_tex('leaf', tex_noise(srgb('#2f6a1e'), 0.3, 34, dark=srgb('#173a10'),
 STONE = mat_tex('stone', tex_noise(srgb('#77777a'), 0.25, 35, dark=srgb('#4a4a4d'), dark_p=0.25), rough=0.8, bump=0.5)
 IRON = flat('iron', srgb('#5a5a60'), 0.4, metallic=0.8)
 HANDLE_M = flat('handle_m', srgb('#a8a8b0'), 0.28, metallic=0.75)   # lever reads against the planks
-GLASS = flat('glass', (0.55, 0.7, 0.9), 0.05, alpha=0.12)
+GLASS = flat('glass', (0.55, 0.7, 0.9), 0.05, alpha=0.06)
 WAX = flat('wax', srgb('#efe6cf'), 0.45)
 FLAME = flat('flame', (1.0, 0.62, 0.22), 0.5, emit=60)
 BOOKC = flat('book', srgb('#6a1d1d'), 0.6); PAGE = flat('page', srgb('#e8dfc6'), 0.8)
@@ -909,7 +909,7 @@ def morning_air():
     sm = bpy.data.materials.new('shaft'); sm.use_nodes = True; nt = sm.node_tree
     for n in list(nt.nodes): nt.nodes.remove(n)
     out = nt.nodes.new('ShaderNodeOutputMaterial'); tr = nt.nodes.new('ShaderNodeBsdfTransparent')
-    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (1.0, 0.88, 0.68, 1); em.inputs['Strength'].default_value = 1.5
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (1.0, 0.88, 0.68, 1); em.inputs['Strength'].default_value = 1.0
     ad = nt.nodes.new('ShaderNodeAddShader'); lp = nt.nodes.new('ShaderNodeLightPath')
     mx_ = nt.nodes.new('ShaderNodeMixShader'); mx_.inputs['Fac'].default_value = 0.08
     nt.links.new(tr.outputs[0], ad.inputs[0]); nt.links.new(em.outputs[0], ad.inputs[1])
@@ -958,12 +958,15 @@ def lights_world():
     bake(cb.data, 'energy', 0, lambda t: 380.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
     # warm wall wash so the cabin interior never reads as a black void (candle 'bounce' off the walls)
     ww = light('warm_wash', 'AREA', (-0.5, 0.2, 2.55), 0, (1.0, 0.7, 0.45), 5.5); aim(ww, (-0.5, 0.2, 0))
-    bake(ww.data, 'energy', 0, lambda t: 260.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
+    bake(ww.data, 'energy', 0, lambda t: 170.0 if 1.0 <= t < DROP else 0.0, 'CONSTANT')
     na = light('night_amb', 'AREA', (0.0, 0.5, 2.7), 0, (0.5, 0.62, 1.0), 6.0); aim(na, (0.0, 0.5, 0))
-    bake(na.data, 'energy', 0, lambda t: (25.0 if t < 1.0 else 0.0) if t < 1.0 or t >= MORNING else (220.0 if t < DROP else 420.0), 'CONSTANT')
+    bake(na.data, 'energy', 0, lambda t: (60.0 if t < 1.0 else 0.0) if t < 1.0 or t >= MORNING else (220.0 if t < DROP else 420.0), 'CONSTANT')
     # cool moon rim from the window side onto the characters (back light, separates heads from the walls)
     rim = light('moon_rim', 'AREA', (0.2, 3.7, 2.3), 0, (0.55, 0.7, 1.0), 1.2); aim(rim, (0.4, 1.4, 1.2))
     bake(rim.data, 'energy', 0, lambda t: 0.0 if t < 1.0 or t >= MORNING else 160.0, 'CONSTANT')
+    # 3: spill from the cabin onto the Rotwalker's face at the window (else it is a backlit silhouette)
+    zf = light('z_face', 'POINT', (1.0, 4.45, 1.55), 0, (1.0, 0.75, 0.5), 0.25)
+    bake(zf.data, 'energy', 0, lambda t: 22.0 if 3.5 <= t < 5.0 else 0.0, 'CONSTANT')
     # 5b: rim light on the door lever so the turning handle reads
     hrim = light('handle_rim', 'SPOT', (2.45, 1.45, 1.55), 0, (0.75, 0.85, 1.0), 0.08); aim(hrim, (2.97, 0.82, 1.0))
     hrim.data.spot_size = math.radians(35); hrim.data.spot_blend = 0.4
@@ -979,7 +982,7 @@ def lights_world():
     bake(dp.data, 'energy', 0, lambda t: 900.0 if 12.0 <= t < MORNING else 0.0, 'CONSTANT')
     # moonlight: cold area light outside the window + through the door after the drop
     mw = light('moon_window', 'AREA', (1.0, 6.6, 2.7), 0, (0.45, 0.62, 1.0), 2.4); aim(mw, (0.4, 1.6, 0.6))
-    bake(mw.data, 'energy', 0, lambda t: 2000.0 if night_on(t) else 0.0, 'CONSTANT')
+    bake(mw.data, 'energy', 0, lambda t: 1400.0 if night_on(t) else 0.0, 'CONSTANT')
     md = light('moon_door', 'AREA', (5.8, 0.4, 2.4), 0, (0.45, 0.62, 1.0), 1.6); aim(md, (0.5, 1.2, 0.3))
     bake(md.data, 'energy', 0, lambda t: 2600.0 if night_on(t) else 0.0, 'CONSTANT')
     moon = light('moon_sun', 'SUN', (0, 0, 30), 0.6, (0.5, 0.65, 1.0)); moon.rotation_euler = (math.radians(50), 0, math.radians(200))
@@ -1035,7 +1038,7 @@ def grin_tgt(u, t): return g_head_world(t) + Vector((0, 0, -0.02))
 SHOTS = [
     # 1 HOOK: grin snaps in out of darkness inches from the lens
     dict(n='01_hook', t0=0.0, t1=1.0, cam=L2((-0.47, -1.78, 0.80), (-0.48, -1.74, 0.79)), tgt=L2((-0.5, -1.25, 0.76), (-0.5, -1.25, 0.77)),
-         lens=(24, 27), roll=-6, shake=0.004, still=0.4, fill=(0.0, (0.6, 0.7, 1.0)), fstop=2.8),
+         lens=(24, 27), roll=-6, shake=0.004, still=0.4, fill=(3.0, (0.6, 0.7, 1.0)), fstop=2.8),
     # 2 cabin master: Nova reading by the candle (right), Lily at the window (back left), cat asleep on the crate
     dict(n='02_cabin', t0=1.0, t1=3.5, cam=L2((-1.7, -1.3, 1.5), (-1.55, -1.08, 1.45)), tgt=L2((0.55, 2.3, 1.2), (0.55, 2.3, 1.2)),
          lens=(21, 22), roll=0, shake=0.003, still=2.0, fill=(80.0, (0.55, 0.65, 1.0)), fstop=5.6),
@@ -1150,9 +1153,9 @@ def setup_render():
         try: vs.look = lk; break
         except Exception: pass
     # per-shot exposure (night interior is lifted, morning held back)
-    EXPO = {'01_hook': 1.1, '02_cabin': 1.1, '03_window': 0.0, '04_nova_push': 1.0, '05a_candle': -1.0, '05b_handle': 1.3, '06_drop': -0.5,
-            '07a_lily_scream': 0.6, '07b_grin_cu': 0.5, '07c_dutch': 1.0, '08a_hide': 1.0, '08b_legs': 1.2, '09_morning': 0.8,
-            '10_roof_cat': 0.3, '11_loop': 0.0}
+    EXPO = {'01_hook': 1.1, '02_cabin': 0.75, '03_window': 0.2, '04_nova_push': 0.45, '05a_candle': -1.4, '05b_handle': 0.7, '06_drop': -0.5,
+            '07a_lily_scream': 0.6, '07b_grin_cu': 0.5, '07c_dutch': 0.9, '08a_hide': 1.0, '08b_legs': 0.6, '09_morning': 0.8,
+            '10_roof_cat': 0.1, '11_loop': 0.0}
     def ex(t):
         cur = SHOTS[0]
         for s in SHOTS:
