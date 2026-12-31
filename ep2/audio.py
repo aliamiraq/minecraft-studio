@@ -86,7 +86,7 @@ sub = (np.sin(2 * np.pi * f0 * T_) + 0.5 * np.sin(2 * np.pi * qf(f0 * 1.5 + 0.1)
 sub = np.tanh(1.4 * sub) * (0.75 + 0.25 * np.sin(2 * np.pi * qf(0.18) * T_))
 g_sub = curve([(0, .55), (1.0, .32), (3.5, .38), (6.4, .55), (6.5, .07), (7.2, .1), (7.95, .75), (8.0, 1.0), (10.5, .8), (13.4, .7),
                (13.5, .1), (17, .12), (19.9, .25), (21.0, .55), (22, .55)])
-add(sub * g_sub * 0.55, 0)
+add(sub * g_sub * 0.7, 0)
 # dark pad: detuned saws (minor 2nd cluster), lowpassed - tension that climbs to the drop
 pad = np.zeros(N)
 for f, ph in ((qf(73.4), 0), (qf(77.8), 1), (qf(110.0), 2), (qf(116.5), 3), (qf(146.8), 4)):
@@ -98,30 +98,30 @@ g_open = curve([(0, 0), (5.0, 0), (7.98, 1.0), (8.0, 0), (22, 0)])
 add(pad_dark * g_pad * (1 - g_open) * 0.12 + pad_open * g_pad * g_open * 0.10, 0, pan=0)
 # 2) rain bed: muffled indoors, opens at the window shot and when the door is gone; none in the morning
 rn = noise(DUR)
-rain_open = hp(lp(rn, 9000), 300) * 0.5 + bp(noise(DUR), 2500, 7000) * 0.3
+rain_open = hp(lp(rn, 2200, 4), 250) * 0.5   # v2: darker rain, no high hiss band
 rain_muff = lp(rn, 650, 4) * 1.8
 # droplet ticks on the roof/glass
 for i in range(500):
     t = rng.uniform(0, MORNING)
     k = np.exp(-tt(0.02) * 300) * np.sin(2 * np.pi * rng.uniform(1800, 4500) * tt(0.02))
-    j = int(t * SR); rain_open[j:j + len(k)] += k * rng.uniform(0.05, 0.25) * (j + len(k) < N)
+    j = int(t * SR); rain_open[j:j + len(k)] += k * rng.uniform(0.02, 0.08) * (j + len(k) < N)
 g_muff = curve([(0, 0), (0.2, .55), (1.0, .5), (3.4, .5), (3.6, .35), (5.0, .45), (6.45, .35), (6.55, .06), (7.2, .1), (8.0, .2), (8.01, .1), (13.45, .1), (13.5, 0), (21.9, 0), (22, 0)])
 g_ropen = curve([(0, 0), (0.25, 0.05), (3.4, .04), (3.6, .32), (4.9, .3), (5.1, .05), (6.5, .03), (7.99, .03), (8.0, .55), (8.5, .4), (10.5, .4),
                  (12.0, .3), (13.45, .3), (13.5, 0), (22, 0)])
 rs = np.vstack([rain_open, np.roll(rain_open, 1777)])
-add(np.vstack([rain_muff * g_muff + rs[0] * g_ropen, np.roll(rain_muff, 911) * g_muff + rs[1] * g_ropen]) * 0.22, 0)
+add(np.vstack([rain_muff * g_muff + rs[0] * g_ropen * 0.35, np.roll(rain_muff, 911) * g_muff + rs[1] * g_ropen * 0.35]) * 0.22, 0)
 # 3) candle crackle (1.0 - 8.0), louder in the candle close-up
 g_cand = curve([(0, .3), (1.0, .55), (6.4, .55), (6.5, .6), (7.2, .45), (7.99, .7), (8.0, 0), (22, 0)])
 cr = np.zeros(N)
-for i in range(420):
+for i in range(140):
     t = rng.uniform(0.05, 7.98); j = int(t * SR); d = rng.uniform(0.002, 0.012)
     k = noise(d) * np.exp(-tt(d) * rng.uniform(300, 900)); cr[j:j + len(k)] += k * rng.uniform(0.1, 1.0) ** 2
-cr = bp(cr, 900, 7000) + lp(noise(DUR), 300) * 0.04 * (1 + np.sin(2 * np.pi * qf(5.3) * T_))   # + soft flame flutter
-add(cr * g_cand * 0.32, 0, pan=0.25)
+cr = bp(cr, 700, 3500)   # + soft flame flutter
+add(cr * g_cand * 0.14, 0, pan=0.25)
 # 4) morning: warm air + birds
-air = bp(noise(DUR), 160, 1100) * 0.5 + bp(noise(DUR), 1500, 5000) * 0.1
+air = bp(noise(DUR), 120, 600) * 0.5
 g_air = curve([(0, 0), (MORNING - 0.01, 0), (MORNING + 0.4, .55), (19.8, .5), (21.3, .1), (22, 0)])
-add(np.vstack([air, np.roll(air, 3001)]) * g_air * 0.25, 0)
+add(np.vstack([air, np.roll(air, 3001)]) * g_air * 0.12, 0)
 def bird(t, pan, base, n=4):
     for k in range(n):
         d = rng.uniform(0.05, 0.11); x = tt(d)
@@ -167,7 +167,8 @@ def whoosh(t, d=0.32, g=1.0, pan=0.0, up=True):
     e = np.sin(np.pi * x / d) ** 1.5
     add(np.vstack([y * e, np.roll(y, 211) * e]) * 0.5 * g, t - d * 0.6, pan=pan)
 for c in CUTS:
-    g = {8.0: 1.4, 13.5: 0.7, 20.0: 0.5, 6.5: 0.25, 7.2: 0.35}.get(c, 1.0)
+    if c not in (3.5, 8.0, 13.5, 17.0): continue   # v2: whoosh only on the big cuts
+    g = {8.0: 0.6, 13.5: 0.3, 3.5: 0.25, 17.0: 0.25}.get(c, 0.3)
     whoosh(c, 0.3 if c not in (13.5,) else 0.5, g, pan=rng.uniform(-0.4, 0.4))
 
 def boom(t, g=1.0, f_hi=110, f_lo=28, d=2.2, space='big'):
@@ -180,7 +181,7 @@ def boom(t, g=1.0, f_hi=110, f_lo=28, d=2.2, space='big'):
 def screech(t, d=0.7, g=1.0, f0=1300, rise=1.6, pan=0.0):
     x = tt(d); f = f0 * (1 + (rise - 1) * (x / d) ** 0.7) * (1 + 0.04 * np.sin(2 * np.pi * 31 * x))
     s = osc(f, d, 'saw') + 0.6 * osc(f * 1.507, d, 'saw') + 0.5 * osc(f * 0.5 * (1 + 0.01 * np.sin(2 * np.pi * 7 * x)), d, 'sq')
-    s = bp(s, 900, 7000) + bp(noise(d), 2500, 9000) * 0.6
+    s = bp(s, 900, 5000) + bp(noise(d), 2000, 5000) * 0.12
     s = np.tanh(2.0 * s) * env_ar(len(x), 0.01, 3.0 / d)
     add(verb(s, 'cabin', 0.35) * g * 0.35, t, pan=pan)
 def heartbeat(t, g=1.0):
@@ -248,7 +249,7 @@ claws(8.1, 10.0, 0.42)
 # --- quick cuts: Lily's scream (synth stab, no voice), grin screech, pounce impact
 x = tt(0.75); f = 880 * (1 + 0.25 * np.sin(np.pi * x / 0.75)) * (1 + 0.03 * np.sin(2 * np.pi * 7 * x))
 scr = sum(bp(osc(f * h, 0.75, 'saw'), 700 * h, 3200 * h) / h for h in (1, 1.5, 2))
-scr = np.tanh(2.2 * scr) * env_ar(len(x), 0.03, 2.5) + bp(noise(0.75), 2000, 8000) * 0.3 * env_ar(len(x), 0.02, 4)
+scr = np.tanh(2.2 * scr) * env_ar(len(x), 0.03, 2.5) + bp(noise(0.75), 1500, 4000) * 0.06 * env_ar(len(x), 0.02, 4)
 add(verb(scr * 0.2, 'cabin', 0.35), 8.5, pan=-0.35)
 boom(8.5, 0.6, 90, 32, 1.2, 'cabin')
 screech(9.2, 0.6, 1.2, 1700, 1.35, pan=0.15)
@@ -271,7 +272,7 @@ sfx('rpg/dooropen_1.ogg', 15.8, 0.2, speed=0.6, pan=0.55, space='morning', wet=0
 sfx('cat/cat_meows_-_food_time_11.ogg', 17.25, 0.14, speed=0.8, pan=0.0, space='out', wet=0.5)
 # --- loop tail: reverse swell (reversed hit + noise riser) that resolves exactly into the HIT on f6
 d = 22.0 - 20.35 + HIT0
-x = tt(d); riser = bp(noise(d), 200, 8000) * (x / d) ** 4
+x = tt(d); riser = bp(noise(d), 150, 2500) * (x / d) ** 4 * 0.4
 revhit = load('impact/impactwood_heavy_000.ogg', 0.7); revhit = verb(revhit, 'big', 0.7)[0][::-1]
 sw = osc(60 * 2 ** (3.5 * (x / d) ** 3), d, 'saw') * (x / d) ** 3
 swell = riser * 0.5 + bp(sw, 60, 3000) * 0.18
@@ -285,6 +286,7 @@ add(ssub * 0.25, 20.35)
 L[:PAD] += L[N:N + PAD]; R[:PAD] += R[N:N + PAD]
 X = np.vstack([L[:N], R[:N]])
 X = hp(X, 22, 2)
+X = lp(X, 9000, 4)   # v2: tame the hiss on top
 
 # =================================================================== master: glue compressor + true-peak limiter (circular)
 def lufs(x):
