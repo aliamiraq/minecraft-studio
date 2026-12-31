@@ -660,26 +660,26 @@ def g_skin_mat():
     tc = N_.new('ShaderNodeTexCoord')
     n1 = N_.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 9.0; n1.inputs['Detail'].default_value = 8.0; n1.inputs['Roughness'].default_value = 0.62
     r1 = N_.new('ShaderNodeValToRGB'); e = r1.color_ramp.elements
-    e[0].position, e[0].color = 0.3, (*srgb('#323b1b'), 1); e[1].position, e[1].color = 0.72, (*srgb('#7d8a48'), 1)
-    mid = e.new(0.5); mid.color = (*srgb('#56622f'), 1)
+    e[0].position, e[0].color = 0.32, (*srgb('#1f2610'), 1); e[1].position, e[1].color = 0.74, (*srgb('#5e6b33'), 1)
+    mid = e.new(0.52); mid.color = (*srgb('#3b4720'), 1)
     L_.new(tc.outputs['Object'], n1.inputs['Vector']); L_.new(n1.outputs['Fac'], r1.inputs['Fac'])
     # grime: big blotches of brown-black dirt
     n2 = N_.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 3.2; n2.inputs['Detail'].default_value = 4.0
-    r2 = N_.new('ShaderNodeValToRGB'); r2.color_ramp.elements[0].position = 0.52; r2.color_ramp.elements[1].position = 0.7
+    r2 = N_.new('ShaderNodeValToRGB'); r2.color_ramp.elements[0].position = 0.45; r2.color_ramp.elements[1].position = 0.68
     L_.new(tc.outputs['Object'], n2.inputs['Vector']); L_.new(n2.outputs['Fac'], r2.inputs['Fac'])
     mixg = N_.new('ShaderNodeMix'); mixg.data_type = 'RGBA'; mixg.blend_type = 'MULTIPLY'
-    mixg.inputs[7].default_value = (*srgb('#5a4a2c'), 1)
+    mixg.inputs[7].default_value = (*srgb('#3e3220'), 1)
     L_.new(r2.outputs['Color'], mixg.inputs[0]); L_.new(r1.outputs['Color'], mixg.inputs[6])
     # pores / scabs: voronoi spots darken
-    vo = N_.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 38.0
-    r3 = N_.new('ShaderNodeValToRGB'); r3.color_ramp.elements[0].position = 0.0; r3.color_ramp.elements[0].color = (0.55, 0.55, 0.5, 1)
-    r3.color_ramp.elements[1].position = 0.18; r3.color_ramp.elements[1].color = (1, 1, 1, 1)
+    vo = N_.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 34.0
+    r3 = N_.new('ShaderNodeValToRGB'); r3.color_ramp.elements[0].position = 0.0; r3.color_ramp.elements[0].color = (0.35, 0.3, 0.26, 1)
+    r3.color_ramp.elements[1].position = 0.22; r3.color_ramp.elements[1].color = (1, 1, 1, 1)
     L_.new(tc.outputs['Object'], vo.inputs['Vector']); L_.new(vo.outputs['Distance'], r3.inputs['Fac'])
     mixp = N_.new('ShaderNodeMix'); mixp.data_type = 'RGBA'; mixp.blend_type = 'MULTIPLY'; mixp.inputs[0].default_value = 1.0
     L_.new(mixg.outputs[2], mixp.inputs[6]); L_.new(r3.outputs['Color'], mixp.inputs[7])
     # crevices: ambient occlusion darkens folds between ribs, sockets, joints
-    ao = N_.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.06; ao.samples = 8
-    r4 = N_.new('ShaderNodeValToRGB'); r4.color_ramp.elements[0].color = (0.22, 0.2, 0.16, 1); r4.color_ramp.elements[1].position = 0.85
+    ao = N_.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.08; ao.samples = 8
+    r4 = N_.new('ShaderNodeValToRGB'); r4.color_ramp.elements[0].color = (0.08, 0.07, 0.05, 1); r4.color_ramp.elements[1].position = 0.9
     L_.new(ao.outputs['AO'], r4.inputs['Fac'])
     mixa = N_.new('ShaderNodeMix'); mixa.data_type = 'RGBA'; mixa.blend_type = 'MULTIPLY'; mixa.inputs[0].default_value = 1.0
     L_.new(mixp.outputs[2], mixa.inputs[6]); L_.new(r4.outputs['Color'], mixa.inputs[7])
@@ -689,9 +689,9 @@ def g_skin_mat():
     L_.new(n2.outputs['Fac'], rr_.inputs['Value']); L_.new(rr_.outputs['Result'], bs.inputs['Roughness'])
     n3 = N_.new('ShaderNodeTexNoise'); n3.inputs['Scale'].default_value = 70.0; n3.inputs['Detail'].default_value = 6.0
     L_.new(tc.outputs['Object'], n3.inputs['Vector'])
-    bp1 = N_.new('ShaderNodeBump'); bp1.inputs['Strength'].default_value = 0.35; bp1.inputs['Distance'].default_value = 0.004
+    bp1 = N_.new('ShaderNodeBump'); bp1.inputs['Strength'].default_value = 0.6; bp1.inputs['Distance'].default_value = 0.006
     L_.new(n3.outputs['Fac'], bp1.inputs['Height'])
-    bp2 = N_.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value = 0.4; bp2.inputs['Distance'].default_value = 0.006
+    bp2 = N_.new('ShaderNodeBump'); bp2.inputs['Strength'].default_value = 0.55; bp2.inputs['Distance'].default_value = 0.01
     L_.new(vo.outputs['Distance'], bp2.inputs['Height']); L_.new(bp1.outputs['Normal'], bp2.inputs['Normal'])
     L_.new(bp2.outputs['Normal'], bs.inputs['Normal'])
     for k, v in (('Subsurface Weight', 0.06), ('Subsurface Scale', 0.02), ('Specular IOR Level', 0.38)):
@@ -714,12 +714,12 @@ def g_tooth_mat(name, hexc, seed):
 def g_materials():
     M = {'skin': g_skin_mat(),
          'mouth': flat('g_mouth', (0.012, 0.002, 0.002), 1.0, spec=0.0),
-         'gum': flat('g_gum', srgb('#3a0507'), 0.28),
+         'gum': flat('g_gum', srgb('#2a0304'), 0.25),
          'socket': flat('g_socket', (0.004, 0.004, 0.003), 1.0, spec=0.0),
-         'pupil': flat('g_pupil6', (1.0, 1.0, 0.95), 0.3, emit=2.5),
+         'pupil': flat('g_pupil6', (1.0, 1.0, 0.95), 0.3, emit=0.8),
          'nail': flat('g_nail', srgb('#1f170c'), 0.35),
          'blood': BLOOD, 'blood_dk': BLOOD_DK}
-    for i, c in enumerate(('#cdbb86', '#b49f62', '#d8c99a', '#9a8550', '#7f6b3e')): M['tooth%d' % i] = g_tooth_mat('g_tooth%d' % i, c, i)
+    for i, c in enumerate(('#b8a26a', '#9c874c', '#c4b07c', '#857040', '#6b5830')): M['tooth%d' % i] = g_tooth_mat('g_tooth%d' % i, c, i)
     return M
 
 class Grinner:
@@ -1450,13 +1450,13 @@ def lookdev_main():
     mb = MB(); mb.box(0, 0, -0.1, 8, 8, 0.2, PLANK_F); mb.box(0, 2.2, 1.5, 8, 0.4, 3.2, PLANK_W); mb.box(-2.6, 0, 1.5, 0.4, 8, 3.2, LOGM); mb.build('ld_set')
     w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.016, 0.024, 0.055, 1)
-    key = light('ld_key', 'AREA', (-1.6, -2.2, 2.2), 260, (1.0, 0.62, 0.35), 1.2); aim(key, (0, -0.3, 1.0))
+    key = light('ld_key', 'AREA', (-1.6, -2.2, 2.2), 110, (1.0, 0.62, 0.35), 1.2); aim(key, (0, -0.3, 1.0))
     rim = light('ld_rim', 'AREA', (1.4, 1.6, 2.4), 420, (0.4, 0.78, 1.0), 1.0); aim(rim, (0, -0.3, 1.0))
     rim2 = light('ld_rim2', 'AREA', (-1.5, 1.4, 1.6), 220, (0.4, 0.78, 1.0), 0.8); aim(rim2, (0, -0.3, 0.8))
-    amb = light('ld_amb', 'AREA', (0, -0.5, 3.0), 140, (0.55, 0.65, 1.0), 4.0); aim(amb, (0, -0.5, 0))
+    amb = light('ld_amb', 'AREA', (0, -0.5, 3.0), 60, (0.55, 0.65, 1.0), 4.0); aim(amb, (0, -0.5, 0))
     g = Grinner('ld')
     setup_compositor(); setup_render()
-    scene.view_settings.exposure = 0.55 + opts.exposure
+    scene.view_settings.exposure = 0.35 + opts.exposure
     scene.cycles.samples = 96
     os.makedirs(opts.out, exist_ok=True); outdir = os.path.abspath(opts.out)
     def place(pose_name, hd=-20.0, extra=None):

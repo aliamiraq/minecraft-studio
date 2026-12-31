@@ -194,7 +194,26 @@ def sfx(rel, t, g=1.0, speed=1.0, pan=0.0, space=None, wet=0.3, lpf=None, rev=Fa
     if lpf: x = lp(x, lpf)
     add(verb(x, space, wet) * g if space else x * g, t, pan=pan)
 
-# --- HOOK (0.0 - 1.0): reverse swell arrives from the loop tail, HIT on f6 + screech stab + door-wood crack
+# --- blood: wet, blocky-cartoon splats (filtered noise burst + low thump + short squelch), drips
+def splat(t, g=1.0, pan=0.0, lpf=None, big=False):
+    d = 0.22 if big else 0.13; x = tt(d)
+    n_ = bp(noise(d), 250, 2600 if not big else 1800) * np.exp(-x * (22 if big else 38))
+    th = np.sin(2 * np.pi * (140 * np.exp(-x * 10) + 55) * x) * np.exp(-x * 26)
+    sq = np.sin(2 * np.pi * (700 - 450 * x / d) * x) * np.exp(-x * 30) * 0.35
+    y = n_ * 0.9 + th * (0.8 if big else 0.5) + sq
+    if lpf: y = lp(y, lpf)
+    add(verb(y, 'cabin', 0.22) * g * 0.45, t, pan=pan)
+def drip(t, g=1.0, pan=0.0):
+    x = tt(0.11); dr = np.sin(2 * np.pi * (1100 - 650 * x / 0.11) * x) * np.exp(-x * 48)
+    tick = bp(noise(0.02), 1200, 5000) * np.exp(-tt(0.02) * 220)
+    y = dr.copy(); y[:len(tick)] += tick * 0.25
+    add(verb(y * 0.22 * g, 'cabin', 0.35), t, pan=pan)
+
+# --- HOOK (0.0 - 1.0): wet drip + SPLAT on the book (f3), whip-up whoosh, HIT on f6 + screech stab
+drip(0.012, 0.8, pan=0.05)
+splat(2 / 30.0, 1.0, pan=0.05)
+whoosh(0.16, 0.13, 0.35, pan=-0.1)
+for tb_ in (0.637, 0.798, 0.957): splat(tb_, 0.42, pan=0.05)
 boom(HIT0, 1.35, 130, 30, 2.6)
 screech(HIT0, 0.55, 1.1, 1500, 1.25, pan=-0.1)
 sfx('creature/roar_01.ogg', HIT0 + 0.01, 0.55, speed=1.35, space='cabin', wet=0.3)
@@ -208,9 +227,13 @@ sfx('rpg/book_01.ogg' if os.path.exists(os.path.join(A.sfx, 'rpg/book_01.ogg')) 
 purr = lp(noise(2.2), 300) * (0.5 + 0.5 * np.sin(2 * np.pi * 26 * tt(2.2))) * np.sin(np.pi * tt(2.2) / 2.2)
 add(purr * 0.14, 1.2, pan=0.5)
 sfx('wood_metal/wood_squeak_02.ogg', 3.05, 0.16, speed=0.5, pan=0.6, space='cabin', wet=0.5)
-# --- window: zombie eyes - glassy tick, low groan, eerie tone swell
-sfx('break_fall_hit/bfh1_glass_hit_01.ogg', 4.15, 0.35, speed=0.8, pan=-0.3, space='cabin', wet=0.4)
-sfx('creature/monster_04.ogg', 4.25, 0.3, speed=0.7, pan=-0.3, space='out', wet=0.5, lpf=1800)
+# --- window: the grinner rises into the glass - wet breath on the pane, palm SLAP (3.92), squeaky bloody smear down (4.16-5.0)
+sfx('creature/monster_04.ogg', 3.62, 0.3, speed=0.7, pan=-0.3, space='out', wet=0.5, lpf=1800)
+sfx('break_fall_hit/bfh1_glass_hit_01.ogg', 3.92, 0.5, speed=0.75, pan=0.25, space='cabin', wet=0.35)
+splat(3.925, 0.35, pan=0.25, lpf=2200)
+x = tt(0.84); fq = 1400 + 500 * np.sin(2 * np.pi * 2.3 * x) + 120 * np.sin(2 * np.pi * 37 * x)
+squeak = bp(osc(fq, 0.84, 'saw'), 900, 3200) * (0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 5.5 * x))) * np.sin(np.pi * x / 0.84) ** 0.6
+add(verb(squeak * 0.035, 'cabin', 0.3), 4.16, pan=0.25)
 x = tt(1.6); tone = (np.sin(2 * np.pi * 622 * x) + np.sin(2 * np.pi * 659 * x)) * np.sin(np.pi * x / 1.6) ** 2
 add(verb(tone * 0.05, 'big', 0.6), 3.6)
 # --- Nova push: heartbeat (slow), cat ears (soft chirp)
@@ -218,9 +241,15 @@ for k in range(4): heartbeat(5.05 + k * 0.72, 0.8 + 0.1 * k)
 sfx('cat/cat_meows_-_tiny_tito.ogg', 5.5, 0.12, speed=0.85, pan=0.4, space='cabin', wet=0.5)
 # --- near silence: single creak, flame flutter (in crackle bed), handle squeal + rising sweep
 sfx('wood_metal/wood_cracking_01.ogg', 6.75, 0.25, speed=0.55, pan=0.6, space='cabin', wet=0.5)
-sfx('rpg/lock_01.ogg', 7.25, 0.45, speed=0.55, pan=0.55, space='cabin', wet=0.25)
-x = tt(0.7); sq = bp(osc(900 + 500 * x / 0.7 + 30 * np.sin(2 * np.pi * 11 * x), 0.7, 'saw'), 700, 4000) * np.sin(np.pi * x / 0.7)
-add(verb(sq * 0.06, 'cabin', 0.3), 7.3, pan=0.55)
+# TWIST: the cat leaps off the crate (paw thump + soft whoosh), CLANKS onto the lever, hangs and pulls it down (squeal), latch clack
+sfx('impact/footstep_wood_002.ogg', 7.22, 0.35, speed=1.6, pan=0.35, space='cabin', wet=0.3)
+whoosh(7.36, 0.2, 0.22, pan=0.5)
+sfx('cat/cat_meows_-_tiny_tito.ogg', 7.26, 0.1, speed=1.15, pan=0.4, space='cabin', wet=0.4)
+sfx('rpg/lock_01.ogg', 7.46, 0.6, speed=0.7, pan=0.55, space='cabin', wet=0.25)
+sfx('rpg/metalclick_01.ogg' if os.path.exists(os.path.join(A.sfx, 'rpg/metalclick_01.ogg')) else 'rpg/lock_01.ogg', 7.47, 0.35, speed=0.5, pan=0.55, space='cabin', wet=0.3)
+x = tt(0.34); sq = bp(osc(900 + 500 * x / 0.34 + 30 * np.sin(2 * np.pi * 11 * x), 0.34, 'saw'), 700, 4000) * np.sin(np.pi * x / 0.34)
+add(verb(sq * 0.06, 'cabin', 0.3), 7.5, pan=0.55)
+sfx('rpg/lock_01.ogg', 7.82, 0.5, speed=0.45, pan=0.55, space='cabin', wet=0.3)
 x = tt(0.8); sw = bp(noise(0.8), 300, 9000) * (x / 0.8) ** 3
 sweep = osc(200 * 2 ** (4 * (x / 0.8) ** 2), 0.8, 'saw') * (x / 0.8) ** 2
 add(verb(sw * 0.4 + bp(sweep, 200, 6000) * 0.15, 'big', 0.3), 7.2)
@@ -237,6 +266,9 @@ screech(DROP + 0.05, 0.9, 1.4, 1200, 1.9, pan=0.3)
 sfx('creature/roar_02.ogg', DROP + 0.1, 0.6, speed=1.2, space='cabin', wet=0.35, pan=0.3)
 x = tt(0.35); puff = bp(noise(0.35), 200, 2000) * np.exp(-x * 9)
 add(puff * 0.25, DROP + 0.02, pan=-0.2)              # candle blown out
+# blood burst sprays across the wall: one big wet hit + a spatter of small splats landing over ~0.35 s
+splat(DROP + 0.12, 1.1, pan=-0.45, big=True)
+for k in range(14): splat(DROP + 0.15 + k * 0.022 + rng.uniform(0, 0.015), rng.uniform(0.18, 0.4), pan=rng.uniform(-0.7, 0.3))
 # claws scrabbling across planks during the crawl (8.0-10.0) and the exit (11.5-13.5, muffled from under the table)
 def claws(t0, t1, g, lpf=None, pan0=0.3, pan1=-0.3, rate=0.09):
     t = t0
@@ -254,22 +286,41 @@ add(verb(scr * 0.2, 'cabin', 0.35), 8.5, pan=-0.35)
 boom(8.5, 0.6, 90, 32, 1.2, 'cabin')
 screech(9.2, 0.6, 1.2, 1700, 1.35, pan=0.15)
 sfx('creature/attack_02.ogg', 9.25, 0.5, speed=0.9, space='cabin', pan=0.1)
-boom(10.0, 0.9, 120, 30, 1.6, 'cabin')
-sfx('creature/attack_04.ogg', 9.98, 0.6, speed=0.85, space='cabin', pan=-0.4)
-sfx('impact/impactwood_heavy_002.ogg', 10.02, 0.7, speed=0.8, space='cabin', pan=-0.4)
+for tb_ in np.arange(8.6, 9.8, 0.13): drip(tb_ + 0.3, 0.35, pan=rng.uniform(-0.3, 0.3))     # blood dripping off the teeth
+# the DRAG: yanked off her feet (body slam on the boards), scream pulled away into the dark, body scraping the floor
+boom(9.86, 0.9, 120, 30, 1.6, 'cabin')
+sfx('creature/attack_04.ogg', 9.82, 0.6, speed=0.85, space='cabin', pan=-0.4)
+sfx('impact/impactwood_heavy_002.ogg', 9.9, 0.8, speed=0.8, space='cabin', pan=-0.4)
+splat(9.95, 0.55, pan=-0.3, big=True)
+d_ = 3.4; x = tt(d_)
+fsc = 760 * (1 + 0.22 * np.sin(np.pi * np.minimum(1, x / 0.9))) * (1 - 0.18 * x / d_) * (1 + 0.035 * np.sin(2 * np.pi * 8 * x))
+scr2 = sum(bp(osc(fsc * h, d_, 'saw'), 600 * h, 3000 * h) / h for h in (1, 1.5, 2))
+scr2 = np.tanh(2.0 * scr2) * np.exp(-x * 0.9) * np.minimum(1, x / 0.03)
+cut = 4200 * np.exp(-x * 0.9) + 450
+y = np.zeros(len(scr2)); blk = 2400
+for b in range(0, len(scr2), blk): y[b:b + blk] = lp(scr2[max(0, b - 2400):b + blk], cut[b])[-len(y[b:b + blk]):]
+yy = verb(y * 0.17, 'cabin', 0.3)
+pan_ = np.linspace(-0.35, 0.75, yy.shape[1]); add(np.vstack([yy[0] * np.cos((pan_ + 1) * np.pi / 4) * 1.41, yy[1] * np.sin((pan_ + 1) * np.pi / 4) * 1.41]), 9.88)
+x = tt(3.5); sc = bp(noise(3.5), 180, 1400) * (0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 9 * x + 2 * np.sin(2 * np.pi * 0.7 * x))))
+spd = np.interp(x, [0, 0.05, 0.2, 0.65, 2.1, 3.0, 3.5], [0, 1.0, 0.9, 0.55, 0.6, 0.35, 0])
+add(verb(sc * spd * 0.16, 'cabin', 0.3), 9.88, pan=0.2)
 # --- hiding: fast heartbeat, held breath, muffled claws, blood drips
 for k in range(7): heartbeat(10.6 + k * 0.42, 1.0)
 br = bp(noise(1.4), 250, 1600) * np.sin(np.pi * tt(1.4) / 1.4) ** 3
 add(br * 0.07, 10.7, pan=0.05)
 claws(11.5, 13.4, 0.3, lpf=2500, pan0=-0.6, pan1=0.7, rate=0.12)
 sfx('creature/misc_05.ogg', 12.3, 0.35, speed=0.7, space='cabin', wet=0.4, lpf=3000, pan=0.2)
-for td in (11.6, 12.2, 12.8):
-    x = tt(0.12); drip = np.sin(2 * np.pi * (900 - 500 * x / 0.12) * x) * np.exp(-x * 45)
-    add(verb(drip * 0.22, 'cabin', 0.35), td, pan=rng.uniform(-0.3, 0.3))
+for td in (10.802, 10.992, 11.182, 11.372, 11.562, 11.752, 11.942, 12.132, 12.322, 12.512, 12.702, 12.892, 13.082, 13.272, 13.462):
+    drip(td, 0.8, pan=rng.uniform(-0.25, 0.25))        # blood dripping off the table edge in front of Nova
 # --- morning: door creaks on its broken hinge
 sfx('wood_metal/wood_squeak_01.ogg', 14.4, 0.28, speed=0.45, pan=0.5, space='morning', wet=0.35)
 sfx('rpg/dooropen_1.ogg', 15.8, 0.2, speed=0.6, pan=0.55, space='morning', wet=0.35)
-sfx('cat/cat_meows_-_food_time_11.ogg', 17.25, 0.14, speed=0.8, pan=0.0, space='out', wet=0.5)
+# roof: the cat licks its bloody paw (soft wet licks, 3.2 per second), then the glint
+for k in range(4):
+    t_l = 17.0 + (k + 0.1) / 3.2
+    x = tt(0.09); lk = bp(noise(0.09), 900, 3200) * np.sin(np.pi * x / 0.09) ** 2 + np.sin(2 * np.pi * (520 - 200 * x / 0.09) * x) * np.exp(-x * 40) * 0.3
+    add(verb(lk * 0.06, 'out', 0.25), t_l, pan=0.0)
+sfx('cat/cat_meows_-_food_time_11.ogg', 18.3, 0.1, speed=0.75, pan=0.0, space='out', wet=0.5)
 # --- loop tail: reverse swell (reversed hit + noise riser) that resolves exactly into the HIT on f6
 d = 22.0 - 20.35 + HIT0
 x = tt(d); riser = bp(noise(d), 150, 2500) * (x / d) ** 4 * 0.4
@@ -285,8 +336,10 @@ add(ssub * 0.25, 20.35)
 # =================================================================== fold the tail back to the start (seamless loop)
 L[:PAD] += L[N:N + PAD]; R[:PAD] += R[N:N + PAD]
 X = np.vstack([L[:N], R[:N]])
-X = hp(X, 22, 2)
-X = lp(X, 9000, 4)   # v2: tame the hiss on top
+X3 = np.concatenate([X, X, X], 1)      # filter circularly so the loop point has no filter start-up step
+X3 = hp(X3, 22, 2)
+X3 = lp(X3, 9000, 4)   # v2: tame the hiss on top
+X = X3[:, N:2 * N]
 
 # =================================================================== master: glue compressor + true-peak limiter (circular)
 def lufs(x):

@@ -210,8 +210,8 @@ def build(seed=6, blood=True):
     # ---------------- head: small, narrow, tall skull; hollow cheeks; heavy slanted brow; long hanging jaw
     # cranium + upper jaw (head joint, z from -0.04 to 0.30), face at -Y
     M.loft('head', [(-0.035, 0, 0.0, 0.092, 0.098), (0.0, 0, 0.0, 0.098, 0.103), (0.04, 0, 0.004, 0.072, 0.098),     # hollow cheeks
-                    (0.085, 0, 0.0, 0.086, 0.104), (0.14, 0, 0.014, 0.084, 0.114), (0.195, 0, 0.026, 0.08, 0.122),
-                    (0.24, 0, 0.036, 0.072, 0.116), (0.272, 0, 0.042, 0.056, 0.098), (0.292, 0, 0.044, 0.03, 0.06), (0.298, 0, 0.044, 0.008, 0.015)],
+                    (0.085, 0, 0.0, 0.086, 0.104), (0.135, 0, 0.016, 0.084, 0.116), (0.18, 0, 0.03, 0.08, 0.128),
+                    (0.215, 0, 0.042, 0.072, 0.124), (0.24, 0, 0.05, 0.058, 0.106), (0.256, 0, 0.054, 0.034, 0.07), (0.263, 0, 0.055, 0.01, 0.018)],
            S, n=10, jit=0.045, cap0='mouth', phase=math.pi / 10)
     # brow ridge: slanted down towards the middle (angry), overhangs the sockets
     for sx in (-1, 1):
@@ -222,7 +222,7 @@ def build(seed=6, blood=True):
     for sx, w, h, dz in ((1, 0.036, 0.03, 0.0), (-1, 0.03, 0.025, 0.008)):
         M.box('head', (sx * 0.04, -0.1, 0.1 + dz), (w, 0.03, h), 'socket', rot=(0, 0, sx * -8))
         # tiny white pupils, not centred (one looks a bit off)
-        M.box('head', (sx * 0.04 + (0.004 if sx > 0 else -0.002), -0.1155, 0.1 + dz - 0.002), (0.007, 0.004, 0.007), 'pupil')
+        M.box('head', (sx * 0.04 + (0.004 if sx > 0 else -0.002), -0.1155, 0.1 + dz - 0.002), (0.0045, 0.004, 0.0045), 'pupil')
     # nose: flat bridge + two dark slit nostrils
     M.box('head', (0, -0.108, 0.07), (0.022, 0.03, 0.05), S, rot=(-12, 0, 0))
     for sx in (-1, 1): M.box('head', (sx * 0.008, -0.118, 0.045), (0.006, 0.01, 0.014), 'socket', rot=(0, 0, sx * 20))
@@ -237,7 +237,7 @@ def build(seed=6, blood=True):
         return out
     up = arc(-0.004, 0.1, 0.106, 0.0, 0.05, 25)
     for (x, y, z, a, k) in up:
-        M.box('head', (x, y, z + 0.007), (0.024, 0.016, 0.016), 'gum', rot=(0, 0, -math.degrees(a)))
+        M.box('head', (x, y, z + 0.006), (0.024, 0.014, 0.012), 'gum', rot=(0, 0, -math.degrees(a)))
         if r.random() < 0.08: continue                                        # a missing tooth
         L = r.uniform(0.022, 0.05) * (1 - 0.3 * abs(k)) * (1.5 if r.random() < 0.12 else 1.0)
         w = r.uniform(0.008, 0.014)
@@ -251,7 +251,7 @@ def build(seed=6, blood=True):
                    (JZ - 0.17, 0, -0.042, 0.05, 0.07), (JZ - 0.205, 0, -0.048, 0.03, 0.05), (JZ - 0.215, 0, -0.05, 0.012, 0.02)], S, n=10, jit=0.05, cap0=S, cap1='mouth', phase=math.pi / 10)
     lo = arc(JZ + 0.004, 0.096, 0.1, -0.025, 0.035, 23, a_span=100)
     for (x, y, z, a, k) in lo:
-        M.box('jaw', (x, y, z - 0.005), (0.022, 0.016, 0.015), 'gum', rot=(0, 0, -math.degrees(a)))
+        M.box('jaw', (x, y, z - 0.004), (0.022, 0.014, 0.011), 'gum', rot=(0, 0, -math.degrees(a)))
         if r.random() < 0.1: continue
         L = r.uniform(0.016, 0.036) * (1 - 0.3 * abs(k)) * (1.45 if r.random() < 0.12 else 1.0)
         w = r.uniform(0.008, 0.013)

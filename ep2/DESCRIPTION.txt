@@ -1,5 +1,5 @@
 THE CAT CAME BACK - Episode 2
-Something grins in the dark. The cat was there the whole time... HE WASN'T ALONE.
+Blood drips on the page. Something grins on the ceiling. The cat opened the door... HE LET IT IN.
 
 100% made in code: Blender (bpy) scenes, procedural pixel textures, synthesized sound design (numpy) + CC0 sound effects.
 No Mojang assets, no AI images.
