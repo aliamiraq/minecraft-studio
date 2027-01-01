@@ -288,6 +288,48 @@ def head_surf(z, ang, push=0.0):
     nx, ny = math.sin(ang) / rx, -math.cos(ang) / ry; l = math.hypot(nx, ny); nx, ny = nx / l, ny / l
     return (x + nx * push, y + ny * push, z), (nx, ny, 0.0)
 
+HEAD_AMAX = 1.46
+def _g(x, s): return math.exp(-(x / s) ** 2)
+def head_disp(z, ang):
+    """v8 sculpt as a displacement of the skull surface (m, + = outward): deep eye sockets, brow ridge, high cheekbones,
+    hollow cheeks, pinched temples, a groove the grin sits in"""
+    d = 0.0
+    for sx, dz in ((1, 0.0), (-1, 0.005)):
+        d -= 0.026 * _g(z - (0.1 + dz), 0.026) * _g(ang - sx * 0.43, 0.17)                     # eye sockets
+        d += 0.007 * _g(z - 0.07, 0.016) * _g(ang - sx * 0.98, 0.2)                            # cheekbones
+        d -= 0.009 * _g(z - 0.012, 0.02) * _g(ang - sx * 1.05, 0.22)                           # hollow cheeks
+        d -= 0.006 * _g(z - 0.175, 0.03) * _g(ang - sx * 1.45, 0.25)                           # temples
+    d += 0.007 * _g(z - 0.142, 0.012) * _g(ang, 0.62)                                          # brow ridge
+    d += 0.006 * _g(z - 0.058, 0.02) * _g(ang, 0.09)                                           # nose ridge
+    d -= 0.004 * _g(z - 0.046, 0.005) * (_g(ang - 0.075, 0.03) + _g(ang + 0.075, 0.03))         # nostril slits
+    if abs(ang) < HEAD_AMAX:                                                                   # the grin groove
+        k = ang / HEAD_AMAX; mzv = -0.03 + 0.064 * k * k
+        d -= 0.007 * _g(z - mzv, 0.03) * (1 - k ** 8)
+    return d
+def head_socket(z, ang):
+    return max(_g(z - (0.1 + dz), 0.024) * _g(ang - sx * 0.43, 0.16) for sx, dz in ((1, 0.0), (-1, 0.005)))
+def head_grid(M, nang=56, nz=46):
+    zs = [HEAD_RINGS[0][0] + (HEAD_RINGS[-1][0] - HEAD_RINGS[0][0]) * i / (nz - 1) for i in range(nz)]
+    V, F, Mm = [], [], []
+    bot = HEAD_RINGS[0]; top = HEAD_RINGS[-1]
+    V.append((bot[1], bot[2], bot[0] - 0.006))
+    for z in zs:
+        for k in range(nang):
+            ang = -math.pi + 2 * math.pi * k / nang
+            V.append(head_surf(z, ang, head_disp(z, ang))[0])
+    V.append((top[1], top[2], top[0] + 0.004)); tp = len(V) - 1
+    for k in range(nang): F.append((0, 1 + (k + 1) % nang, 1 + k)); Mm.append('skin')
+    for i in range(nz - 1):
+        for k in range(nang):
+            a0, a1 = 1 + i * nang + k, 1 + i * nang + (k + 1) % nang
+            F.append((a0, a1, a1 + nang, a0 + nang))
+            zc = (zs[i] + zs[i + 1]) / 2; ac = -math.pi + 2 * math.pi * (k + 0.5) / nang
+            Mm.append('socket' if head_socket(zc, ac) > 0.4 else 'skin')
+    o = 1 + (nz - 1) * nang
+    for k in range(nang): F.append((o + k, o + (k + 1) % nang, tp)); Mm.append('skin')
+    P = M._p('head'); b = len(P['v']); P['v'] += V
+    for f, m in zip(F, Mm): P['f'].append(tuple(b + q for q in f)); P['m'].append(m)
+
 GAPE = [0.0]
 def build(seed=6, blood=True, gape=0.0):
     GAPE[0] = gape
@@ -324,54 +366,35 @@ def build(seed=6, blood=True, gape=0.0):
     for sx in (-1, 1): M.stube('neck', [(sx * 0.04, -0.03, -0.01), (sx * 0.026, -0.026, 0.07), (sx * 0.026, -0.004, 0.16)], [0.009, 0.008, 0.007], S, n=6)
     M.blob('neck', (0, -0.033, 0.07), (0.012, 0.01, 0.016), S)
     # ---------------- head: large smooth egg skull, taller than wide
-    M.sloft('head', HEAD_RINGS, S, n=24)
-    # v8 face: high cheekbones over hollow cheeks, brow ridge, deep dark sockets (no doll eyeballs), nostril slits,
-    # nasolabial folds, lips pulled back off a wide grin of UNEVEN off-white teeth with gums; GAPE opens the jaw
-    for sx in (-1, 1):
-        p, nn = head_surf(0.072, sx * 0.98, -0.009)
-        M.blob('head', p, (0.03, 0.019, 0.02), S, rot=(0, 0, math.degrees(sx * 0.98)))            # cheekbone
-        p, nn = head_surf(0.066, sx * 1.42, -0.01)
-        M.blob('head', p, (0.022, 0.016, 0.03), S, rot=(0, 0, math.degrees(sx * 1.42)))           # zygomatic arch
-        pts = [head_surf(0.05 - 0.07 * u - 0.0 * u * u, sx * (0.24 + 1.05 * u), 0.002)[0] for u in (0.0, 0.3, 0.6, 0.85, 1.0)]
-        M.stube('head', pts, [0.004, 0.0068, 0.0075, 0.0065, 0.004], S, n=6)                     # nasolabial fold
-        p, nn = head_surf(0.046, sx * 0.075, -0.004)
-        M.blob('head', p, (0.0065, 0.004, 0.0045), 'socket', nu=8, nv=4)                          # nostril slit
-    p, _ = head_surf(0.062, 0.0, -0.004); M.blob('head', p, (0.013, 0.013, 0.02), S)              # thin nose ridge
-    M.stube('head', [head_surf(0.142 - 0.012 * abs(u), u * 0.82, -0.001)[0] for u in (-1, -0.6, -0.25, 0, 0.25, 0.6, 1)],
-            [0.006, 0.0115, 0.0125, 0.01, 0.0125, 0.0115, 0.006], S, n=6)                          # brow ridge
-    for sx, dz in ((1, 0.0), (-1, 0.005)):
-        ang = sx * 0.43; zc = 0.1 + dz
-        c, nn = head_surf(zc, ang, -0.0075)
-        M.blob('head', c, (0.035, 0.014, 0.03), 'socket', rot=(0, 0, math.degrees(ang)))           # deep hollow
-        p, nn = head_surf(zc - 0.033, ang * 1.02, -0.004)
-        M.blob('head', p, (0.028, 0.009, 0.009), S, rot=(0, 0, math.degrees(ang)))                  # sagging lower lid
-        e, _ = head_surf(zc - 0.006, ang * 0.96, -0.0005)
-        M.blob('head', e, (0.0035, 0.0025, 0.0035), 'pupil', nu=8, nv=4)                           # pin-prick glint far inside
+    head_grid(M)      # v8 face sculpted into the skull surface by head_disp() (no stuck-on shells)
+    for sx, dz in ((1, 0.0), (-1, 0.005)):      # pin-prick glints deep in the sockets
+        e, _ = head_surf(0.1 + dz - 0.004, sx * 0.43 * 0.97, head_disp(0.1 + dz - 0.004, sx * 0.43 * 0.97) + 0.001)
+        M.blob('head', e, (0.003, 0.0022, 0.003), 'pupil', nu=8, nv=4)
     AMAX = 1.46
     def mz(a): k = a / AMAX; return -0.03 + 0.064 * k * k
     G = GAPE[0]
-    line = [head_surf(mz(a) - 0.012 * G * (1 - (a / AMAX) ** 2), a, -0.006)[0] for a in [AMAX * (-1 + 2 * i / 30) for i in range(31)]]
-    M.stube('head', line, [0.006] + [(0.019, 0.019 + 0.02 * G)] * 29 + [0.006], 'mouth', n=8)
+    line = [head_surf(mz(a) - 0.012 * G * (1 - (a / AMAX) ** 2), a, -0.011)[0] for a in [AMAX * (-1 + 2 * i / 30) for i in range(31)]]
+    M.stube('head', line, [0.005] + [(0.012, 0.012 + 0.018 * G)] * 29 + [0.005], 'mouth', n=8)
     for row, sgn in ((0, 1), (1, -1)):
         NT = 24; skip = {r.randint(3, NT - 4), r.randint(3, NT - 4)} if row == 0 else {r.randint(2, NT - 3)}
         low = 0.0 if row == 0 else -0.026 * G
         # gums behind the row
-        gp = [head_surf(mz(a) + sgn * 0.024 * (1 - 0.35 * (a / AMAX) ** 2) + low * (1 - (a / AMAX) ** 2), a, -0.002)[0] for a in [AMAX * 0.95 * (-1 + 2 * i / 20) for i in range(21)]]
-        M.stube('head', gp, [0.004] + [0.0085] * 19 + [0.004], 'gum', n=6)
+        gp = [head_surf(mz(a) + sgn * 0.029 * (1 - 0.3 * (a / AMAX) ** 2) + low * (1 - (a / AMAX) ** 2), a, -0.007)[0] for a in [AMAX * 0.95 * (-1 + 2 * i / 20) for i in range(21)]]
+        M.stube('head', gp, [0.003] + [0.0065] * 19 + [0.003], 'gum', n=6)
         for i in range(NT):
             if i in skip: continue
             a = AMAX * 0.93 * (-1 + 2 * (i + 0.5) / NT); k = abs(a) / AMAX
-            hgt = 0.023 * (1 - 0.35 * k) * r.uniform(0.7, 1.3)
-            z = mz(a) + sgn * (0.0125 * (1 - 0.35 * k) + r.uniform(-0.002, 0.002)) + low * (1 - k * k)
-            p, nn = head_surf(z, a, 0.0005 + r.uniform(-0.002, 0.0015))
-            w = 2 * AMAX * 0.93 / NT * head_ring(z)[3] * r.uniform(0.7, 1.05)
-            M.box('head', p, (w, 0.011, hgt), 'tooth%d' % r.randint(0, 4),
+            hgt = 0.03 * (1 - 0.3 * k) * r.uniform(0.75, 1.25)
+            z = mz(a) + sgn * (0.0145 * (1 - 0.3 * k) + r.uniform(-0.0015, 0.0015)) + low * (1 - k * k)
+            p, nn = head_surf(z, a, head_disp(z, a) - 0.002 + r.uniform(-0.0015, 0.001))
+            w = 2 * AMAX * 0.93 / NT * head_ring(z)[3] * r.uniform(0.82, 1.05)
+            M.box('head', p, (w, 0.016, hgt), 'tooth%d' % r.randint(0, 4),
                   rot=(r.uniform(-4, 4), r.uniform(-6, 6), math.degrees(math.atan2(nn[0], -nn[1]))))
-    for dzr, rad, lowk in ((0.036, 0.0062, 0.0), (-0.035, 0.0068, 1.0)):     # thin lips pulled back off the teeth
+    for dzr, rad, lowk in ((0.038, 0.0055, 0.0), (-0.037, 0.006, 1.0)):     # thin lips pulled back off the teeth
         pts, rr_ = [], []
         for i in range(23):
             a = AMAX * (-1 + 2 * i / 22); k = abs(a) / AMAX
-            pts.append(head_surf(mz(a) + dzr * (1 - 0.9 * k ** 3) - lowk * 0.028 * G * (1 - k * k), a, 0.001)[0]); rr_.append(rad * (1 - 0.5 * k ** 2))
+            zz = mz(a) + dzr * (1 - 0.9 * k ** 3) - lowk * 0.028 * G * (1 - k * k); pts.append(head_surf(zz, a, head_disp(zz, a) + 0.001)[0]); rr_.append(rad * (1 - 0.5 * k ** 2))
         M.stube('head', pts, rr_, S, n=8)
     # ---------------- arms: very long and thin, soft knobby elbows, long fingers
     for s, sx in (('L', 1), ('R', -1)):
