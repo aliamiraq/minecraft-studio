@@ -799,7 +799,7 @@ def build_nova():
         if 0.0 <= t < 0.02: e *= 1.0
         return e * (1 + 0.04 * noise1(t * 9, 93))
     bake(beam.data, 'energy', 0, torch_e)
-    lens = MB(); lens.box(0, 0, -0.805, 0.06, 0.06, 0.01, flat('torch_lens', (1.0, 0.92, 0.75), 0.2, emit=2.5)); lens.build('torch_lens', nova['arm1'])
+    lens = MB(); lens.box(0, 0, -0.805, 0.06, 0.06, 0.01, flat('torch_lens', (1.0, 0.92, 0.75), 0.2, emit=0.8)); lens.build('torch_lens', nova['arm1'])
     # fake volumetric cone (transparent + faint emission fading along its length)
     cm = bpy.data.materials.new('beam_cone'); cm.use_nodes = True; nt = cm.node_tree; N_ = nt.nodes; L_ = nt.links
     for n_ in list(N_): N_.remove(n_)
@@ -827,7 +827,7 @@ def build_nova():
 LURK = GG.pose_add(GG.POSES['hunch'], {'hips': (-14, 0, 0), 'spine1': (-8, 0, 0), 'spine2': (-6, 0, 0), 'neck': (10, 0, 0), 'head': (30, 0, -12),
                                         'shL': (40, 0, 6), 'elL': (-40, 0, 0), 'shR': (44, 0, -6), 'elR': (-44, 0, 0)})
 LOW = GG.pose_add(LURK, {'hips': (18, 0, 0), 'spine1': (10, 0, 0), 'neck': (-12, 0, 0), 'head': (-18, 0, 6)})
-G_FINAL = (PATH_X + 0.45, END_Y - 0.94)        # root: head ends ~0.35 m behind her right shoulder
+G_FINAL = (PATH_X + 0.4, END_Y - 0.82)        # root: head ends ~0.35 m behind her right shoulder
 G_START = (PATH_X + 0.55, END_Y - 1.5)
 G_ROT = (0, 0, 180)
 def g_state(t):
@@ -869,7 +869,7 @@ def bushes():
         h = 2 if k != 4 else 1
         for z in range(h):
             for dx in (-0.5, 0.0, 0.5):
-                if rr.random() < 0.75: m.box(dx * (1 if k != 4 else 0.0), rr.uniform(-0.2, 0.2), z * 0.8 + 0.45 + (1.35 if k == 4 else 0), 0.8, 0.8, 0.8, LEAF)
+                if rr.random() < 0.75: m.box(dx, rr.uniform(-0.2, 0.2), z * 0.55 + 0.4, 0.8, 0.8, 0.8, LEAF)
         m.build('bushm%d' % k, piv)
         sg = 1 if x > PATH_X else -1
         def wob(t, sg=sg, k=k):
@@ -920,13 +920,13 @@ SHOTS = [
          lens=(45, 45), roll=-2, shake=0.002, still=2.6, fill=(14.0, WARM), fstop=2.8),
     dict(n='03_pov_prints', t0=3.2, t1=5.4, cam=L2((0.12, -11.35, 0.32), (0.15, -10.2, 0.36)), tgt=L2((0.38, -8.6, 0.0), (0.42, -6.8, 0.05)),
          lens=(24, 24), roll=0, shake=0.002, still=4.3, fill=(0.0, WARM), fstop=4.0),
-    dict(n='04_forest_wide', t0=5.4, t1=8.0, cam=L2((2.55, -6.3, 1.05), (2.35, -6.75, 1.1)), tgt=lambda u, t: Vector((nova_xy(t)[0], nova_xy(t)[1], 1.5)),
+    dict(n='04_forest_wide', t0=5.4, t1=8.0, cam=L2((3.2, -5.0, 1.15), (3.0, -5.45, 1.2)), tgt=lambda u, t: Vector((nova_xy(t)[0], nova_xy(t)[1], 1.5)),
          lens=(22, 23), roll=0, shake=0.0015, still=7.0, fill=(0.0, COOL), fstop=5.6),
     dict(n='05_feet_track', t0=8.0, t1=9.6, cam=lambda u, t: Vector((nova_xy(t)[0] + 0.7, nova_xy(t)[1] + 0.95, 0.24)),
          tgt=lambda u, t: Vector((nova_xy(t)[0] + 0.05, nova_xy(t)[1] + 0.3, 0.1)), lens=(28, 28), roll=4, shake=0.003, still=8.8, fill=(6.0, WARM), fstop=3.5),
     dict(n='06_bushes', t0=9.6, t1=11.4, cam=L2((0.55, -3.55, 1.75), (0.5, -3.45, 1.75)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.1)),
          lens=(38, 40), roll=0, shake=0.0025, still=10.9, fill=(12.0, COOL), fstop=3.2),
-    dict(n='07_entrance', t0=11.4, t1=13.0, cam=L2((-0.55, -6.0, 1.75), (-0.35, -5.2, 1.7)), tgt=L2((0.45, 0.5, 1.7), (0.45, 0.5, 1.6)),
+    dict(n='07_entrance', t0=11.4, t1=13.0, cam=L2((-0.6, -6.6, 2.6), (-0.45, -6.0, 2.45)), tgt=L2((0.45, 0.5, 1.7), (0.45, 0.5, 1.6)),
          lens=(24, 25), roll=0, shake=0.0015, still=12.6, fill=(0.0, COOL), fstop=5.6),
     dict(n='08_nova_listen', t0=13.0, t1=14.6, cam=L2((0.75, -0.25, 1.62), (0.7, -0.45, 1.62)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.03)),
          lens=(45, 48), roll=3, shake=0.002, still=14.0, fill=(14.0, WARM), fstop=2.8),
