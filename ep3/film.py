@@ -742,7 +742,8 @@ def beam_target(t):
     if t < 20.8: return Vector((1.4, 4.6, 2.2)).lerp(Vector((0.8, 4.0, 1.2)), smooth((t - 19.2) / 1.6))
     if t < 22.6: return Vector((0.8, 4.0, 1.2)).lerp(Vector((-4.2, 3.6, 1.0)), smooth((t - 20.8) / 1.4))
     sh = 0.08 * noise1(t * 3.0, 401) if t < 26.4 else 0.04 * noise1(t * 3.0, 402)
-    return Vector((-4.2, 3.6, 1.0)).lerp(Vector((-1.2, 4.2, 0.6)), smooth((t - 22.6) / 3.0)) + Vector((sh, 0, sh))
+    x, y = nova_xy(t)   # frozen: the flashlight sinks toward the ground at her left, off the lens
+    return Vector((-4.2, 3.6, 1.0)).lerp(Vector((x - 1.1, y + 1.0, 0.0)), smooth((t - 22.6) / 0.9)) + Vector((sh, 0, sh))
 
 def nova_rotz(t):
     if t < 13.0: return 0.0 + 4 * math.sin(t * 0.7) * walk_amt(t)
@@ -920,7 +921,7 @@ SHOTS = [
          lens=(45, 45), roll=-2, shake=0.002, still=2.6, fill=(14.0, WARM), fstop=2.8),
     dict(n='03_pov_prints', t0=3.2, t1=5.4, cam=L2((0.12, -11.35, 0.32), (0.15, -10.2, 0.36)), tgt=L2((0.38, -8.6, 0.0), (0.42, -6.8, 0.05)),
          lens=(24, 24), roll=0, shake=0.002, still=4.3, fill=(0.0, WARM), fstop=4.0),
-    dict(n='04_forest_wide', t0=5.4, t1=8.0, cam=L2((3.2, -5.0, 1.15), (3.0, -5.45, 1.2)), tgt=lambda u, t: Vector((nova_xy(t)[0], nova_xy(t)[1], 1.5)),
+    dict(n='04_forest_wide', t0=5.4, t1=8.0, cam=L2((1.9, -4.4, 1.65), (1.8, -4.8, 1.6)), tgt=lambda u, t: Vector((nova_xy(t)[0], nova_xy(t)[1], 1.5)),
          lens=(22, 23), roll=0, shake=0.0015, still=7.0, fill=(0.0, COOL), fstop=5.6),
     dict(n='05_feet_track', t0=8.0, t1=9.6, cam=lambda u, t: Vector((nova_xy(t)[0] + 0.7, nova_xy(t)[1] + 0.95, 0.24)),
          tgt=lambda u, t: Vector((nova_xy(t)[0] + 0.05, nova_xy(t)[1] + 0.3, 0.1)), lens=(28, 28), roll=4, shake=0.003, still=8.8, fill=(6.0, WARM), fstop=3.5),
