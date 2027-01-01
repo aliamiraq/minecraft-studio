@@ -433,7 +433,7 @@ def bake_dirt(ob, levels=2, blur=3, head=False):
         for i in range(n):
             x, y, z = co[i]; _, cx, cy, rx, ry = GG.head_ring(z)
             ang = math.atan2((x - cx) / rx, -(y - cy) / ry)
-            pw[i] = clamp((GG.head_socket(z, ang) - 0.15) / 0.55) ** 1.3 * 0.97
+            pw[i] = clamp((GG.head_socket(z, ang) - 0.08) / 0.5) ** 1.2 * 0.98
     pa = me2.color_attributes.new('paint', 'FLOAT_COLOR', 'POINT')
     pa.data.foreach_set('color', np.repeat(pw, 4).astype(np.float32))
 
@@ -529,10 +529,10 @@ def build_forest():
             if x != 0 and rr.random() < 0.45: continue
             mb.box(x + 0.5 + (0 if y % 3 else rr.choice((-1, 0, 0))), y + 0.5, -0.5 + 0.004, 1, 1, 1.0, PATH if rr.random() < 0.7 else DIRT)
     # trees: oaks + a few spruces, dense; a couple close to the trail for framing
-    spots = [(-2, -14), (2, -12), (-3, -10), (3, -9), (-2, -7), (3, -5), (-3, -3), (4, -2), (-2, -18), (3, -17), (-4, -21), (2, -22)]
+    spots = [(-5, -14), (4, -12), (-5, -10), (4, -8), (-5, -6), (4, -4), (-5, -19), (4, -17), (-5, -23), (4, -22)]   # framing trees, clear of the moonlit trail
     for i in range(70):
         x, y = rr.randint(-22, 22), rr.randint(-32, 20)
-        if near_path(x + 0.5, y + 0.5, 2.2) or in_lair(x + 0.5, y + 0.5, 1.0): continue
+        if near_path(x + 0.5, y + 0.5, 3.6) or in_lair(x + 0.5, y + 0.5, 1.0): continue
         spots.append((x, y))
     for k, (x, y) in enumerate(spots):
         oak(mb, x, y, rr.randint(5, 8), rr, spruce=(k % 5 == 3))
@@ -703,9 +703,9 @@ def rain():
 
 def shoe_splashes(center, tag):
     """a few drops landing right by the shoe (hook / loop shot): small cubes that pop and vanish"""
-    rr = random.Random(71); sm = flat('splash_b', (0.75, 0.85, 1.0), 0.05, emit=1.2)
+    rr = random.Random(71); sm = flat('splash_b', (0.75, 0.85, 1.0), 0.05, emit=0.15)
     for i in range(10):
-        m = MB(); m.box(0, 0, 0, 0.012, 0.012, 0.012, sm); ob = m.build('shoe_drop_%s%d' % (tag, i))
+        m = MB(); m.box(0, 0, 0, 0.006, 0.006, 0.01, sm); ob = m.build('shoe_drop_%s%d' % (tag, i))
         x = center[0] + rr.uniform(-0.25, 0.3); y = center[1] + rr.uniform(-0.2, 0.2); ph = rr.uniform(0, 0.6)
         def pos(t, x=x, y=y, ph=ph):
             u = ((t + ph) % 0.6) / 0.6
@@ -757,8 +757,8 @@ def build_nova():
     nova = humanoid('nova', PT.nova_atlas(), slim=True, extras=nova_extras)
     aw = 3 * P
     # blocky bloody PAW PRINT on the toe of her right red high-top (hook + loop shot)
-    bm = MB(); paw_print(bm, 0.0, 0.0, 0.0, 0.62, BLOOD_W, z=0.0); pob = bm.build('boot_print')
-    pob.parent = nova['leg1']; pob.location = (0.0, 0.128, -0.66); pob.rotation_euler = (math.radians(90), 0, 0)
+    bm = MB(); paw_print(bm, 0.0, 0.0, 0.0, 0.85, BLOOD_W, z=0.0); pob = bm.build('boot_print')
+    pob.parent = nova['leg1']; pob.location = (0.0, 0.128, -0.64); pob.rotation_euler = (math.radians(90), 0, 0)
     bm2 = MB()
     for (x, z) in ((0.07, -0.6), (-0.08, -0.7), (0.09, -0.72)): bm2.box(x, 0.129, z, 0.02, 0.006, 0.02, BLOOD_DK)
     bm2.build('boot_specks', nova['leg1'])
@@ -799,14 +799,14 @@ def build_nova():
         if 0.0 <= t < 0.02: e *= 1.0
         return e * (1 + 0.04 * noise1(t * 9, 93))
     bake(beam.data, 'energy', 0, torch_e)
-    lens = MB(); lens.box(0, 0, -0.805, 0.06, 0.06, 0.01, flat('torch_lens', (1.0, 0.92, 0.75), 0.2, emit=6)); lens.build('torch_lens', nova['arm1'])
+    lens = MB(); lens.box(0, 0, -0.805, 0.06, 0.06, 0.01, flat('torch_lens', (1.0, 0.92, 0.75), 0.2, emit=2.5)); lens.build('torch_lens', nova['arm1'])
     # fake volumetric cone (transparent + faint emission fading along its length)
     cm = bpy.data.materials.new('beam_cone'); cm.use_nodes = True; nt = cm.node_tree; N_ = nt.nodes; L_ = nt.links
     for n_ in list(N_): N_.remove(n_)
     out = N_.new('ShaderNodeOutputMaterial')
     tc = N_.new('ShaderNodeTexCoord'); sep = N_.new('ShaderNodeSeparateXYZ'); L_.new(tc.outputs['Object'], sep.inputs['Vector'])
     mr = N_.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.0; mr.inputs['From Max'].default_value = -4.5
-    mr.inputs['To Min'].default_value = 0.055; mr.inputs['To Max'].default_value = 0.0; L_.new(sep.outputs['Z'], mr.inputs['Value'])
+    mr.inputs['To Min'].default_value = 0.04; mr.inputs['To Max'].default_value = 0.0; L_.new(sep.outputs['Z'], mr.inputs['Value'])
     lw = N_.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.35
     mul = N_.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; L_.new(mr.outputs['Result'], mul.inputs[0])
     inv = N_.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L_.new(lw.outputs['Facing'], inv.inputs[1])
@@ -820,14 +820,15 @@ def build_nova():
     cone = bpy.data.objects.new('beam_cone', me); scene.collection.objects.link(cone); cone.parent = nova['arm1']; cone.location = (0, 0, -0.82 - 2.25)
     try: cone.visible_shadow = False
     except Exception: pass
+    hide_when(cone, lambda t: shot_at(t)['n'] in ('04_forest_wide', '07_entrance', '13_cage_rows', '10_REVEAL'))   # never from inside the cone
     return nova
 
 # ------------------------------------------------------------ the GRINNER: unseen until the end, then behind her shoulder
 LURK = GG.pose_add(GG.POSES['hunch'], {'hips': (-14, 0, 0), 'spine1': (-8, 0, 0), 'spine2': (-6, 0, 0), 'neck': (10, 0, 0), 'head': (30, 0, -12),
                                         'shL': (40, 0, 6), 'elL': (-40, 0, 0), 'shR': (44, 0, -6), 'elR': (-44, 0, 0)})
 LOW = GG.pose_add(LURK, {'hips': (18, 0, 0), 'spine1': (10, 0, 0), 'neck': (-12, 0, 0), 'head': (-18, 0, 6)})
-G_FINAL = (PATH_X + 0.6, END_Y - 0.94)        # root: head ends ~0.35 m behind her right shoulder
-G_START = (PATH_X + 0.7, END_Y - 1.5)
+G_FINAL = (PATH_X + 0.45, END_Y - 0.94)        # root: head ends ~0.35 m behind her right shoulder
+G_START = (PATH_X + 0.55, END_Y - 1.5)
 G_ROT = (0, 0, 180)
 def g_state(t):
     if t < 22.9: return (PARK, G_ROT, LURK)
@@ -863,7 +864,7 @@ def end_drop():
 # ------------------------------------------------------------ wet bushes she pushes through (S06)
 def bushes():
     rr = random.Random(81)
-    for k, (x, y) in enumerate(((-0.55, -5.7), (1.25, -5.55), (-0.9, -5.1), (1.6, -6.2), (0.35, -5.35))):
+    for k, (x, y) in enumerate(((-0.55, -5.7), (1.25, -5.55), (-0.9, -5.1), (1.6, -6.2))):
         piv = empty('bush%d' % k, (x, y, 0.0)); m = MB()
         h = 2 if k != 4 else 1
         for z in range(h):
@@ -886,6 +887,8 @@ def lights_world():
     moon = light('moon', 'SUN', (0, 0, 30), 1.1, (0.55, 0.68, 1.0)); moon.data.angle = math.radians(1.0)
     moon.rotation_euler = SUN_DIR.to_track_quat('-Z', 'Y').to_euler()
     bake(moon.data, 'energy', 0, lambda t: 14.0 if LIGHTNING(t) else 1.1, 'CONSTANT')
+    trail = light('trail_moon', 'AREA', (PATH_X, -9.0, 9.0), 0, (0.55, 0.68, 1.0), 4.0); trail.data.shape = 'RECTANGLE'; trail.data.size_y = 22.0
+    aim(trail, (PATH_X, -9.0, 0.0)); bake(trail.data, 'energy', 0, lambda t: 2600.0 if t < 13.0 else 0.0, 'CONSTANT')
     sky = light('sky_fill', 'AREA', (0.0, -6.0, 15.0), 6000.0, (0.55, 0.66, 1.0), 40.0); aim(sky, (0.0, -6.0, 0.0))
     top = light('lair_top', 'SPOT', (0.3, 4.5, 12.0), 0, (0.55, 0.68, 1.0), 1.0); aim(top, (0.3, 4.5, 0.0))
     top.data.spot_size = math.radians(55); top.data.spot_blend = 0.6
@@ -908,11 +911,11 @@ def nface(t):
     x, y = nova_xy(t); return Vector((x, y + 0.2, 1.72))
 def shoe(t):
     x, y = nova_xy(t); return Vector((x + SHOE_REL[0], y + 0.13, 0.07))
-SHOE_CAM = Vector((0.42, 0.5, 0.36))
+SHOE_CAM = Vector((0.2, 0.55, 0.13))
 COOL = (0.6, 0.72, 1.0); WARM = (1.0, 0.82, 0.6)
 SHOTS = [
-    dict(n='01_hook_shoe', t0=0.0, t1=1.5, cam=lambda u, t: shoe(0) + SHOE_CAM * (1.0 - 0.1 * smooth(u)), tgt=lambda u, t: shoe(0) + Vector((0.05, 0.08, 0.0)),
-         lens=(35, 35), roll=0, shake=0.0015, still=0.6, fill=(4.0, WARM), fstop=4.0),
+    dict(n='01_hook_shoe', t0=0.0, t1=1.5, cam=lambda u, t: shoe(0) + SHOE_CAM * (1.0 - 0.1 * smooth(u)), tgt=lambda u, t: shoe(0) + Vector((0.0, 0.0, 0.03)),
+         lens=(40, 40), roll=0, shake=0.0015, still=0.6, fill=(4.0, WARM), fstop=4.0),
     dict(n='02_nova_cu', t0=1.5, t1=3.2, cam=lambda u, t: nface(t) + Vector((0.3, 1.7 - 0.2 * smooth(u), -0.18)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.1)),
          lens=(45, 45), roll=-2, shake=0.002, still=2.6, fill=(14.0, WARM), fstop=2.8),
     dict(n='03_pov_prints', t0=3.2, t1=5.4, cam=L2((0.12, -11.35, 0.32), (0.15, -10.2, 0.36)), tgt=L2((0.38, -8.6, 0.0), (0.42, -6.8, 0.05)),
@@ -921,7 +924,7 @@ SHOTS = [
          lens=(22, 23), roll=0, shake=0.0015, still=7.0, fill=(0.0, COOL), fstop=5.6),
     dict(n='05_feet_track', t0=8.0, t1=9.6, cam=lambda u, t: Vector((nova_xy(t)[0] + 0.7, nova_xy(t)[1] + 0.95, 0.24)),
          tgt=lambda u, t: Vector((nova_xy(t)[0] + 0.05, nova_xy(t)[1] + 0.3, 0.1)), lens=(28, 28), roll=4, shake=0.003, still=8.8, fill=(6.0, WARM), fstop=3.5),
-    dict(n='06_bushes', t0=9.6, t1=11.4, cam=L2((0.85, -3.9, 1.5), (0.8, -3.75, 1.52)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.1)),
+    dict(n='06_bushes', t0=9.6, t1=11.4, cam=L2((0.55, -3.55, 1.75), (0.5, -3.45, 1.75)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.1)),
          lens=(38, 40), roll=0, shake=0.0025, still=10.9, fill=(12.0, COOL), fstop=3.2),
     dict(n='07_entrance', t0=11.4, t1=13.0, cam=L2((-0.55, -6.0, 1.75), (-0.35, -5.2, 1.7)), tgt=L2((0.45, 0.5, 1.7), (0.45, 0.5, 1.6)),
          lens=(24, 25), roll=0, shake=0.0015, still=12.6, fill=(0.0, COOL), fstop=5.6),
@@ -937,14 +940,14 @@ SHOTS = [
          lens=(45, 48), roll=-3, shake=0.004, still=20.0, fill=(14.0, WARM), fstop=2.8),
     dict(n='13_cage_rows', t0=20.8, t1=22.6, cam=L2((-3.05, 1.2, 1.1), (-3.05, 3.5, 1.2)), tgt=lambda u, t: Vector((-4.35, 2.4 + 2.3 * smooth(u), 0.9)),
          lens=(28, 28), roll=0, shake=0.0015, still=21.8, fill=(0.0, WARM), fstop=4.0),
-    dict(n='14_behind_her', t0=22.6, t1=25.0, cam=L2((PATH_X + 0.72, END_Y + 2.25, 1.64), (PATH_X + 0.7, END_Y + 2.0, 1.64)),
+    dict(n='14_behind_her', t0=22.6, t1=25.0, cam=L2((PATH_X + 0.22, END_Y + 2.3, 1.64), (PATH_X + 0.2, END_Y + 2.05, 1.64)),
          tgt=lambda u, t: (nface(t) + g_head_world(max(t, 24.6))) * 0.5 + Vector((0, 0, -0.04)), lens=(42, 45), roll=0, shake=0.0015, still=24.6, fill=(8.0, WARM), fstop=2.4),
     dict(n='15_grin', t0=25.0, t1=26.4, cam=L2((PATH_X + 0.3, END_Y + 0.78, 1.58), (PATH_X + 0.32, END_Y + 0.72, 1.58)), tgt=lambda u, t: g_head_world(t) + Vector((0, 0, -0.06)),
          lens=(58, 62), roll=4, shake=0.0015, still=25.9, fill=(0.6, COOL), fstop=2.8, focus=lambda u, t, p: (g_head_world(t) - p).length),
-    dict(n='16_title', t0=26.4, t1=28.6, cam=L2((PATH_X + 0.62, END_Y + 2.7, 1.45), (PATH_X + 0.6, END_Y + 2.5, 1.45)),
+    dict(n='16_title', t0=26.4, t1=28.6, cam=L2((PATH_X + 0.27, END_Y + 2.7, 1.45), (PATH_X + 0.25, END_Y + 2.5, 1.45)),
          tgt=lambda u, t: (nface(t) + g_head_world(t)) * 0.5 + Vector((0, 0, -0.12)), lens=(32, 33), roll=0, shake=0.001, still=27.6, fill=(8.0, WARM), fstop=4.0),
-    dict(n='17_loop_shoe', t0=28.6, t1=30.0, cam=lambda u, t: shoe(t) + SHOE_CAM * (1.0 + 0.1 * (1 - smooth(u))), tgt=lambda u, t: shoe(t) + Vector((0.05, 0.08, 0.0)),
-         lens=(35, 35), roll=0, shake=0.0015, still=29.8, fill=(4.0, WARM), fstop=2.8),
+    dict(n='17_loop_shoe', t0=28.6, t1=30.0, cam=lambda u, t: shoe(t) + SHOE_CAM * (1.0 + 0.1 * (1 - smooth(u))), tgt=lambda u, t: shoe(t) + Vector((0.0, 0.0, 0.03)),
+         lens=(40, 40), roll=0, shake=0.0015, still=29.8, fill=(4.0, WARM), fstop=2.8),
 ]
 # beam points back down at the shoe at the end (matches the hook)
 _bt = beam_target

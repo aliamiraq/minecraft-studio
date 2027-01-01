@@ -295,7 +295,7 @@ def head_disp(z, ang):
     hollow cheeks, pinched temples, a groove the grin sits in"""
     d = 0.0
     for sx, dz in ((1, 0.0), (-1, 0.005)):
-        d -= 0.026 * _g(z - (0.1 + dz), 0.026) * _g(ang - sx * 0.43, 0.17)                     # eye sockets
+        d -= 0.032 * _g(z - (0.1 + dz), 0.026) * _g(ang - sx * 0.43, 0.17)                     # eye sockets
         d += 0.007 * _g(z - 0.07, 0.016) * _g(ang - sx * 0.98, 0.2)                            # cheekbones
         d -= 0.009 * _g(z - 0.012, 0.02) * _g(ang - sx * 1.05, 0.22)                           # hollow cheeks
         d -= 0.006 * _g(z - 0.175, 0.03) * _g(ang - sx * 1.45, 0.25)                           # temples
@@ -324,7 +324,7 @@ def head_grid(M, nang=56, nz=46):
             a0, a1 = 1 + i * nang + k, 1 + i * nang + (k + 1) % nang
             F.append((a0, a1, a1 + nang, a0 + nang))
             zc = (zs[i] + zs[i + 1]) / 2; ac = -math.pi + 2 * math.pi * (k + 0.5) / nang
-            Mm.append('socket' if head_socket(zc, ac) > 0.4 else 'skin')
+            Mm.append('socket' if head_socket(zc, ac) > 0.9 else 'skin')      # v8c: core only; soft darkness is painted (film.py 'paint')
     o = 1 + (nz - 1) * nang
     for k in range(nang): F.append((o + k, o + (k + 1) % nang, tp)); Mm.append('skin')
     P = M._p('head'); b = len(P['v']); P['v'] += V
