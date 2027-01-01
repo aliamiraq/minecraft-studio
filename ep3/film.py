@@ -794,7 +794,7 @@ def blood_gloss(name, hexcol, rough=0.1, coat=1.0):
         except Exception: pass
     return m
 BLOOD_S = blood_gloss('blood_shoe', '#4c030a', 0.12)         # main pad / toes
-BLOOD_S_DK = blood_gloss('blood_shoe_dk', '#2a0105', 0.16)   # clotted edges, older specks
+BLOOD_S_DK = blood_gloss('blood_shoe_dk', '#360206', 0.14)   # clotted edges, older specks
 BLOOD_S_HI = blood_gloss('blood_shoe_hi', '#760812', 0.05)   # fresh wet core (still far darker than the canvas)
 
 def sneaker(mb, s):
@@ -831,14 +831,14 @@ def sneaker(mb, s):
     rows = (7.6, 9.6, 11.6, 13.6, 15.6)
     for h in rows:
         for k in (-1, 1): B(k * 4.9, k * 6.3, 10.3, 10.7, h - 0.7, h + 0.7, IRON_M)
-        B(-5.6, 5.6, 10.55, 11.05, h - 0.35, h + 0.35, SH_LACE)
+        if h == rows[0]: B(-5.6, 5.6, 10.55, 11.05, h - 0.35, h + 0.35, SH_LACE)   # straight bar only at the bottom
     for a, b in zip(rows[:-1], rows[1:]):
         L = math.hypot(11.2, b - a); ang = math.degrees(math.atan2(b - a, 11.2))
         for k in (-1, 1):
-            mb.rbox((0, 11.2 * U, G + (a + b) / 2 * U), (L * U, 0.5 * U, 0.6 * U), SH_LACE, rot=(0, k * ang, 0))
+            mb.rbox((0, (10.9 + 0.25 * (k + 1)) * U, G + (a + b) / 2 * U), (L * U, 0.4 * U, 0.55 * U), SH_LACE, rot=(0, k * ang, 0))
     # bow: two flat loops + tails on top
     for k in (-1, 1):
-        mb.rbox((k * 2.6 * U, 11.5 * U, G + 16.6 * U), (4.2 * U, 0.6 * U, 2.0 * U), SH_LACE, rot=(0, k * 22, 0))
+        mb.rbox((k * 2.2 * U, 11.6 * U, G + 16.8 * U), (3.2 * U, 0.5 * U, 1.4 * U), SH_LACE, rot=(0, k * 22, 0))
         mb.rbox((k * 1.6 * U, 11.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
     B(-0.8, 0.8, 11.0, 11.9, 16.0, 17.2, SH_LACE)        # knot
 
@@ -864,7 +864,7 @@ def shoe_blood(mb):
     rr = random.Random(57)
     for (y, h, w) in ((14.5, 4.6, 1.0), (12.0, 10.5, 0.8), (6.0, 8.0, 0.7), (17.0, 2.2, 0.8), (8.5, 13.2, 0.6)):
         xf = 9.4 if h < 3.6 else (9.2 if y > 15.5 else 9.0)
-        cube((xf + 0.2) * U, y * U, G + h * U, 0.4 * U, w * U, w * U, BLOOD_S_DK if rr.random() < 0.5 else BLOOD_S)
+        cube((xf + 0.2) * U, y * U, G + h * U, 0.4 * U, w * U, w * U, BLOOD_S if rr.random() < 0.5 else BLOOD_S_HI)
     for (x, y) in ((-6.0, 18.0), (5.5, 18.2)):
         cube(x * U, y * U, G + 6.15 * U, 0.9 * U, 0.9 * U, 0.3 * U, BLOOD_S_DK)
 
