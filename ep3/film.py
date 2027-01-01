@@ -1061,9 +1061,9 @@ def nova_rel(t, v):
     return Vector((x + v[0] * c - v[1] * sn, y + v[0] * sn + v[1] * c, v[2]))
 def shoe(t):
     return nova_rel(t, (SHOE_REL[0], 0.08, 0.12))          # centre of the modelled right high-top
-SHOE_CAM = (0.42, 1.10, 0.52)                               # pulled back (was 0.2, 0.55, 0.13): shoe + foot + shin read
+SHOE_CAM = (0.62, 0.80, 0.80)                               # pulled back + 3/4 from above (was 0.2, 0.55, 0.13): toe-to-heel silhouette and the print on the vamp read
 def shoe_cam(t, k): return nova_rel(t, (SHOE_REL[0] + SHOE_CAM[0] * k, 0.08 + SHOE_CAM[1] * k, 0.12 + SHOE_CAM[2] * k))
-def shoe_tgt(t): return nova_rel(t, (SHOE_REL[0] - 0.03, 0.06, 0.24))
+def shoe_tgt(t): return nova_rel(t, (SHOE_REL[0] - 0.06, 0.04, 0.16))
 COOL = (0.6, 0.72, 1.0); WARM = (1.0, 0.82, 0.6)
 SHOTS = [
     dict(n='01_hook_shoe', t0=0.0, t1=1.5, cam=lambda u, t: shoe_cam(0, 1.0 - 0.1 * smooth(u)), tgt=lambda u, t: shoe_tgt(0),
@@ -1300,6 +1300,7 @@ def main():
     shoe_splashes((PATH_X + 0.125, START_Y + 0.1), 'a'); shoe_splashes((PATH_X + 0.125, END_Y + 0.1), 'b')
     nova = build_nova(); shoe_rain(); shoe_shot_blood_tint()
     grinner = Grinner('grinner', gape=0.35); grinner.bake(g_state)
+    for ob_ in grinner.meshes: hide_when(ob_, lambda t: shot_at(t)['n'] != '17_loop_shoe')   # loop end must match the hook (no legs behind her)
     end_drop(); lights_world()
     cams_s = build_cameras(False, fills=not LONG)
     cams_l = build_cameras(True, fills=LONG) if (LONG or opts.timing) else None
