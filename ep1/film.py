@@ -280,7 +280,7 @@ def add_lava_cracks(ch):
         m.box(x, 0.128, z, w, 0.01, h, lava)
         m.box(-x, -0.128, z + 0.05, w, 0.01, h, lava)
     m.build(ch.name + "_cracks", body)
-    aura = light(ch.name + "_aura", 'POINT', (0, 0.6, 1.2), 140, (1.0, 0.35, 0.05), 0.4)
+    aura = light(ch.name + "_aura", 'POINT', (0, 0.95, 1.3), 45, (1.0, 0.35, 0.05), 0.4)
     aura.parent = ch.obj['root']
 
 # ------------------------------------------------------------------ cat (custom rig)
@@ -351,7 +351,7 @@ def build_set(opts):
     leaf = PXM('oak_leaf', 'leaves', rough=0.65, bump=0.3, alpha=True)
     plank = PXM('oak_plank', 'oak_planks', rough=0.75, bump=0.35)
     cobble = PXM('cobble', 'cobblestone', rough=0.8, bump=0.6)
-    iron = metal(PXM('iron_bar', 'iron', rough=0.35, bump=0.25, spec=0.6, scale=6.0), 0.75)
+    iron = metal(PXM('iron_bar', arr=PT.iron(17, 0.975), rough=0.35, bump=0.25, spec=0.6, scale=6.0), 0.75)   # few rust flecks (read as blood at ECU)
     wool = PXM('red_wool', 'wool_red', rough=0.95, bump=0.3, scale=2.0)
     glass = PXM('window_warm', 'glow_window', rough=0.5, bump=0.0, emit=5.0)
     lantern = PXM('lantern', 'lantern', rough=0.5, bump=0.0, scale=4.0, emit=8.0)
@@ -432,7 +432,7 @@ def build_set(opts):
         st.box(r * math.cos(a) * math.cos(el), r * math.sin(a) * math.cos(el), r * math.sin(el), 0.35, 0.35, 0.35, sm)
     st.build('stars')
     if opts.volume:
-        mv = MB(); mv.box(0, -5, 6, 60, 70, 12, mat_volume('night_haze', (0.6, 0.7, 0.95), 0.012))
+        mv = MB(); mv.box(0, -5, 6, 60, 70, 12, mat_volume('night_haze', (0.6, 0.7, 0.95), 0.007))
         mv.build('haze')
 
 # ------------------------------------------------------------------ CHARACTERS & ACTING
@@ -628,7 +628,7 @@ def setup_compositor(scene):
     for n in list(nt.nodes): nt.nodes.remove(n)
     rl = nt.nodes.new('CompositorNodeRLayers')
     fog = nt.nodes.new('CompositorNodeRGB'); fog.outputs[0].default_value = (0.03, 0.045, 0.09, 1)
-    mul = nt.nodes.new('CompositorNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.35
+    mul = nt.nodes.new('CompositorNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.25
     mix = nt.nodes.new('CompositorNodeMixRGB')
     gl = nt.nodes.new('CompositorNodeGlare'); gl.glare_type = 'FOG_GLOW'; gl.threshold = 1.0; gl.size = 8; gl.mix = -0.6
     cb = nt.nodes.new('CompositorNodeColorBalance'); cb.correction_method = 'LIFT_GAMMA_GAIN'

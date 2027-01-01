@@ -164,10 +164,10 @@ def door(seed=16):
     c[7:9, 11:13] = rgb('#8e9090')                                          # latch plate
     return rgba(c)
 
-def iron(seed=17):
+def iron(seed=17, rust=0.9):
     t = 0.5 * white(N, seed) + 0.5 * vnoise(N, 4, seed + 1)
     c = ramp(['#3c3d40', '#55565a', '#6e6f73', '#8c8d91'], np.round(t * 4) / 4)
-    c[white(N, seed + 2) > 0.9] = rgb('#6a3a22')                           # rust flecks
+    c[white(N, seed + 2) > rust] = rgb('#6a3a22')                          # rust flecks
     return rgba(c)
 
 def bookshelf(seed=18):
