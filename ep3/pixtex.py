@@ -248,7 +248,7 @@ def nova_atlas():
         A.px('head', fc, range(1, 3) if fc == 'right' else range(5, 7), 4, SK[1])     # ear
     # face (front, 8x8): fringe, side locks, thick brows, amber eyes, soft blush, small mouth
     for x in range(8): A.px('head', 'front', x, 0, ramp(HR, np.array([0.35 + 0.15 * (x % 3)]))[0])
-    for x in (0, 1, 2, 5, 6, 7): A.px('head', 'front', x, 1, ramp(HR, np.array([0.5]))[0])
+    for x in range(8): A.px('head', 'front', x, 1, ramp(HR, np.array([0.5 if x in (0, 1, 2, 5, 6, 7) else 0.62]))[0])   # full fringe
     for y in range(2, 6): A.px('head', 'front', 0, y, HR[2]); A.px('head', 'front', 7, y, HR[2])
     A.px('head', 'front', range(1, 3), 2, '#1a0e08'); A.px('head', 'front', range(5, 7), 2, '#1a0e08')   # brows
     A.px('head', 'front', 1, 3, '#f0ece4'); A.px('head', 'front', 2, 3, '#c98a1c')                    # eyes
