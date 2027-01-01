@@ -743,7 +743,7 @@ def beam_target(t):
     if t < 22.6: return Vector((0.8, 4.0, 1.2)).lerp(Vector((-4.2, 3.6, 1.0)), smooth((t - 20.8) / 1.4))
     sh = 0.08 * noise1(t * 3.0, 401) if t < 26.4 else 0.04 * noise1(t * 3.0, 402)
     x, y = nova_xy(t)   # frozen: the flashlight sinks toward the ground at her left, off the lens
-    return Vector((-4.2, 3.6, 1.0)).lerp(Vector((x - 1.1, y + 1.0, 0.0)), smooth((t - 22.6) / 0.9)) + Vector((sh, 0, sh))
+    return Vector((-4.2, 3.6, 1.0)).lerp(Vector((x + 0.75, y + 0.45, 0.0)), smooth((t - 22.6) / 0.9)) + Vector((sh, 0, sh))
 
 def nova_rotz(t):
     if t < 13.0: return 0.0 + 4 * math.sin(t * 0.7) * walk_amt(t)
