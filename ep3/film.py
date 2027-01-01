@@ -349,10 +349,10 @@ def g_skin_mat():
         else: mx.inputs[0].default_value = fv
         L_.new(a, mx.inputs[6]); L_.new(b, mx.inputs[7]); return mx.outputs[2]
     n1 = noise(6.0, 4.0)
-    base = cramp(n1.outputs['Fac'], [(0.3, srgb('#574216')), (0.5, srgb('#6b531b')), (0.72, srgb('#7f6421'))]).outputs['Color']
+    base = cramp(n1.outputs['Fac'], [(0.3, srgb('#5a4a12')), (0.5, srgb('#6c5a16')), (0.72, srgb('#816d1c'))]).outputs['Color']
     n2 = noise(2.2, 3.0)
     grime_col = N_.new('ShaderNodeRGB'); grime_col.outputs[0].default_value = (*srgb('#3a2e14'), 1)
-    gm = cramp(n2.outputs['Fac'], [(0.5, (0, 0, 0)), (0.75, (0.75, 0.75, 0.75))])
+    gm = cramp(n2.outputs['Fac'], [(0.45, (0, 0, 0)), (0.72, (0.9, 0.9, 0.9))])
     bw = N_.new('ShaderNodeRGBToBW'); L_.new(gm.outputs['Color'], bw.inputs['Color'])
     col = mixc(base, grime_col.outputs[0], bw.outputs['Val'])
     vor = N_.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 140.0; L_.new(tc.outputs['Object'], vor.inputs['Vector'])
@@ -361,6 +361,12 @@ def g_skin_mat():
     at = N_.new('ShaderNodeAttribute'); at.attribute_name = 'dirt'
     dirt = cramp(at.outputs['Fac'], [(0.0, (1.15, 1.1, 1.0)), (0.5, (1, 1, 1)), (0.6, (0.5, 0.45, 0.36)), (0.8, (0.26, 0.22, 0.16))])
     col = mixc(col, dirt.outputs['Color'], None, 'MULTIPLY', 1.0)
+    pa = N_.new('ShaderNodeAttribute'); pa.attribute_name = 'paint'       # soft painted socket darkness (head)
+    sock = N_.new('ShaderNodeRGB'); sock.outputs[0].default_value = (*srgb('#140d05'), 1)
+    col = mixc(col, sock.outputs[0], pa.outputs['Fac'])
+    n4 = noise(24.0, 2.0)
+    fv = cramp(n4.outputs['Fac'], [(0.3, (0.86, 0.84, 0.8)), (0.7, (1.08, 1.06, 1.0))])
+    col = mixc(col, fv.outputs['Color'], None, 'MULTIPLY', 1.0)
     ao = N_.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.06; ao.samples = 8
     aor = cramp(ao.outputs['AO'], [(0.0, (0.45, 0.38, 0.28)), (0.85, (1, 1, 1))])
     col = mixc(col, aor.outputs['Color'], None, 'MULTIPLY', 1.0)
@@ -372,7 +378,7 @@ def g_skin_mat():
     wv.inputs['Detail'].default_value = 3.0; L_.new(tc.outputs['Object'], wv.inputs['Vector'])
     n3 = noise(95.0, 2.0)
     hsum = N_.new('ShaderNodeMath'); hsum.operation = 'ADD'; L_.new(wv.outputs['Fac'], hsum.inputs[0]); L_.new(n3.outputs['Fac'], hsum.inputs[1])
-    bp = N_.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.09; bp.inputs['Distance'].default_value = 0.002
+    bp = N_.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.14; bp.inputs['Distance'].default_value = 0.002
     L_.new(hsum.outputs[0], bp.inputs['Height']); L_.new(bp.outputs['Normal'], bs.inputs['Normal'])
     for k, v in (('Subsurface Weight', 0.05), ('Subsurface Scale', 0.02), ('Specular IOR Level', 0.32), ('Coat Weight', 0.0)):
         try: bs.inputs[k].default_value = v
@@ -399,7 +405,7 @@ def g_materials():
     for i, c in enumerate(('#e6dcc0', '#d8cba8', '#ece4cc', '#c9b98e', '#ddd2b4')): M['tooth%d' % i] = g_tooth_mat('g_tooth%d' % i, c, i)
     return M
 
-def bake_dirt(ob, levels=2, blur=3):
+def bake_dirt(ob, levels=2, blur=3, head=False):
     """apply the subdivision, then write per-vertex cavity ('dirt' colour attribute: 0.5 flat, >0.5 crease, <0.5 ridge)"""
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
@@ -422,6 +428,14 @@ def bake_dirt(ob, levels=2, blur=3):
     v = np.clip(0.5 + cav * 4.0, 0, 1)
     at = me2.color_attributes.new('dirt', 'FLOAT_COLOR', 'POINT')
     at.data.foreach_set('color', np.repeat(v, 4).astype(np.float32))
+    pw = np.zeros(n)
+    if head:
+        for i in range(n):
+            x, y, z = co[i]; _, cx, cy, rx, ry = GG.head_ring(z)
+            ang = math.atan2((x - cx) / rx, -(y - cy) / ry)
+            pw[i] = clamp((GG.head_socket(z, ang) - 0.15) / 0.55) ** 1.3 * 0.97
+    pa = me2.color_attributes.new('paint', 'FLOAT_COLOR', 'POINT')
+    pa.data.foreach_set('color', np.repeat(pw, 4).astype(np.float32))
 
 class Grinner:
     def __init__(self, name='grinner', gape=0.35):
@@ -451,7 +465,7 @@ class Grinner:
                     sd = ob.modifiers.new('subd', 'SUBSURF'); sd.levels = 2; sd.render_levels = 2
                     try: sd.boundary_smooth = 'ALL'
                     except Exception: pass
-                    bake_dirt(ob)
+                    bake_dirt(ob, head=(jn == 'head'))
                 ob.parent = self.J[jn]; self.meshes.append(ob)
     def set_pose(self, root_loc, root_rot, pose):
         self.J['root'].location = root_loc; self.J['root'].rotation_euler = [math.radians(a) for a in root_rot]
@@ -922,11 +936,11 @@ SHOTS = [
          lens=(45, 48), roll=-3, shake=0.004, still=20.0, fill=(2.0, WARM), fstop=2.8),
     dict(n='13_cage_rows', t0=20.8, t1=22.6, cam=L2((-3.05, 1.2, 1.1), (-3.05, 3.5, 1.2)), tgt=lambda u, t: Vector((-4.35, 2.4 + 2.3 * smooth(u), 0.9)),
          lens=(28, 28), roll=0, shake=0.0015, still=21.8, fill=(0.0, WARM), fstop=4.0),
-    dict(n='14_behind_her', t0=22.6, t1=25.0, cam=L2((PATH_X + 0.75, END_Y + 1.25, 1.64), (PATH_X + 0.72, END_Y + 1.07, 1.64)),
-         tgt=lambda u, t: nface(t) + Vector((0.2, -0.2, -0.04)), lens=(42, 45), roll=0, shake=0.0015, still=24.6, fill=(1.5, WARM), fstop=2.4),
+    dict(n='14_behind_her', t0=22.6, t1=25.0, cam=L2((PATH_X + 0.72, END_Y + 2.25, 1.64), (PATH_X + 0.7, END_Y + 2.0, 1.64)),
+         tgt=lambda u, t: (nface(t) + g_head_world(max(t, 24.6))) * 0.5 + Vector((0, 0, -0.04)), lens=(42, 45), roll=0, shake=0.0015, still=24.6, fill=(1.5, WARM), fstop=2.4),
     dict(n='15_grin', t0=25.0, t1=26.4, cam=L2((PATH_X + 0.3, END_Y + 0.78, 1.58), (PATH_X + 0.32, END_Y + 0.72, 1.58)), tgt=lambda u, t: g_head_world(t) + Vector((0, 0, -0.06)),
          lens=(58, 62), roll=4, shake=0.0015, still=25.9, fill=(0.6, COOL), fstop=2.8, focus=lambda u, t, p: (g_head_world(t) - p).length),
-    dict(n='16_title', t0=26.4, t1=28.6, cam=L2((PATH_X + 0.55, END_Y + 1.8, 1.45), (PATH_X + 0.52, END_Y + 1.65, 1.45)),
+    dict(n='16_title', t0=26.4, t1=28.6, cam=L2((PATH_X + 0.62, END_Y + 2.7, 1.45), (PATH_X + 0.6, END_Y + 2.5, 1.45)),
          tgt=lambda u, t: (nface(t) + g_head_world(t)) * 0.5 + Vector((0, 0, -0.12)), lens=(32, 33), roll=0, shake=0.001, still=27.6, fill=(1.2, WARM), fstop=4.0),
     dict(n='17_loop_shoe', t0=28.6, t1=30.0, cam=lambda u, t: shoe(t) + SHOE_CAM * (1.0 + 0.1 * (1 - smooth(u))), tgt=lambda u, t: shoe(t) + Vector((0.0, -0.02, 0.0)),
          lens=(40, 40), roll=0, shake=0.0015, still=29.8, fill=(1.2, WARM), fstop=2.8),
@@ -1077,7 +1091,7 @@ def lookdev_main():
     em.build('ldnether_eyes', nst['head'])
     w = bpy.data.worlds.new('W'); scene.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.02, 0.028, 0.055, 1)
-    key = light('ld_key', 'AREA', (-1.6, -2.4, 2.3), 130, (1.0, 0.66, 0.4), 1.2); aim(key, (0, -0.3, 1.1))
+    key = light('ld_key', 'AREA', (-1.6, -2.4, 2.3), 110, (1.0, 0.82, 0.58), 1.2); aim(key, (0, -0.3, 1.1))
     rim = light('ld_rim', 'AREA', (1.5, 1.6, 2.5), 380, (0.45, 0.72, 1.0), 1.0); aim(rim, (0, -0.3, 1.1))
     rim2 = light('ld_rim2', 'AREA', (-1.6, 1.3, 1.6), 180, (0.45, 0.72, 1.0), 0.8); aim(rim2, (0, -0.3, 0.9))
     amb = light('ld_amb', 'AREA', (0, -0.5, 3.2), 70, (0.6, 0.7, 1.0), 4.0); aim(amb, (0, -0.5, 0))
@@ -1112,7 +1126,8 @@ def lookdev_main():
     # the ending composition test: grin over a shoulder (Nova stand-in = the board Nova moved here)
     nova['root'].location = (0.0, -0.6, 0.0); nova['root'].rotation_euler = (0, 0, 0)
     W = place(gA, LURK, 180.0, (0.6, -0.6 - 0.94), 0.0)
-    shoot(5, 'over_shoulder', Vector((0.75, 0.65, 1.64)), Vector((0.2, -0.6, 1.68)), 42, 2.8, 8)
+    nova['arm1'].rotation_euler = (0, 0, 0)
+    shoot(5, 'over_shoulder', Vector((0.55, 1.5, 1.64)), Vector((0.28, -0.8, 1.7)), 42, 2.8, 8)
     nova['root'].location = (12.3, 1.2, 0.0); nova['root'].rotation_euler = (0, 0, math.radians(-12))
     place(gA, GG.POSES['hunch'], -20.0, (0, 0), -50)
     shoot(6, 'textures_skins', Vector((13.6, -3.4, 1.55)), Vector((13.6, 2.0, 1.25)), 24, 8.0, 0)
