@@ -1,0 +1,4 @@
+TIMING short reveal 1080x1920 16 spp mblur: 131.6 s
+TIMING short forest 1080x1920 16 spp mblur: 115.8 s
+TIMING long reveal 1920x1080 48 spp mblur: 329.9 s
+TIMING long forest 1920x1080 48 spp mblur: 304.2 s
