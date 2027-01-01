@@ -192,9 +192,42 @@ def cat_fur(seed=19):
 def cat_white(seed=20):
     t = white(N, seed); return rgba(ramp(['#d8cfc2', '#ece4d8', '#f6f0e6'], np.round(t * 3) / 3))
 
+# ---------------------------------------------------------------- Nova's red high-top sneaker (hook / loop ECU), 16 x 16
+def shoe_canvas(seed=41, cols=('#6e0b10', '#8a1016', '#a3141b', '#b81a20', '#cc2628', '#dc3a34')):
+    """red cotton canvas: twill weave (diagonal ribs), warp threads, value noise + a few worn/lighter threads"""
+    y, x = np.mgrid[0:N, 0:N]
+    weave = ((x + y) % 3 == 0) * -0.16 + ((x + 2 * y) % 5 == 0) * 0.08 + (x % 2) * 0.04
+    t = 0.55 + weave + 0.28 * (vnoise(N, 4, seed) - 0.5) + 0.16 * (white(N, seed + 1) - 0.5)
+    t[white(N, seed + 2) > 0.93] += 0.2                                   # worn light threads
+    return rgba(ramp(list(cols), np.round(np.clip(t, 0, 1) * 6) / 6))
+def shoe_canvas_tongue(seed=42): return shoe_canvas(seed, ('#7a0c12', '#961218', '#ae171e', '#c21f24', '#d42e2c', '#e2443a'))
+def shoe_rubber(seed=43):
+    """off-white vulcanised rubber: faint vertical ribs, grey dirt speckle, a mud band at the bottom rows"""
+    y, x = np.mgrid[0:N, 0:N]
+    t = 0.62 + (x % 4 == 0) * -0.08 + 0.2 * (vnoise(N, 5, seed) - 0.5) + 0.12 * (white(N, seed + 1) - 0.5)
+    t[white(N, seed + 2) > 0.94] -= 0.3                                   # dirt flecks
+    c = ramp(['#8d887c', '#b6b0a2', '#d2ccbd', '#e4dfd2', '#f0ece2'], np.round(np.clip(t, 0, 1) * 5) / 5)
+    return rgba(c)
+def shoe_outsole(seed=44):
+    """dark gum rubber outsole edge: horizontal tread grooves + wet mud"""
+    y, x = np.mgrid[0:N, 0:N]
+    t = 0.5 + (y % 3 == 0) * -0.22 + ((x // 2 + y) % 4 == 0) * 0.08 + 0.2 * (vnoise(N, 4, seed) - 0.5) + 0.1 * (white(N, seed + 1) - 0.5)
+    return rgba(ramp(['#14110f', '#231d19', '#332a23', '#46392e', '#5a4a3b'], np.round(np.clip(t, 0, 1) * 5) / 5))
+def shoe_lace(seed=45):
+    """white flat cotton lace: cross-hatched braid"""
+    y, x = np.mgrid[0:N, 0:N]
+    t = 0.7 + (((x + y) % 2) * -0.12) + ((x - y) % 4 == 0) * -0.1 + 0.15 * (white(N, seed) - 0.5)
+    return rgba(ramp(['#9c978c', '#c8c3b6', '#e6e2d8', '#f6f3ec'], np.round(np.clip(t, 0, 1) * 4) / 4))
+def shoe_lining(seed=46):
+    """cream collar lining / padded edge"""
+    t = 0.55 + 0.3 * (vnoise(N, 3, seed) - 0.5) + 0.2 * (white(N, seed + 1) - 0.5)
+    return rgba(ramp(['#a89f8a', '#c9c1ac', '#ddd6c2', '#ebe5d4'], np.round(np.clip(t, 0, 1) * 4) / 4))
+
 TILES = dict(grass_top=grass_top, grass_side=grass_side, dirt=dirt, path_top=path_top, oak_planks=oak_planks, dark_planks=dark_planks,
              log_side=log_side, log_top=log_top, stone_bricks=stone_bricks, brick=brick, cobblestone=cobblestone, glass=glass,
-             leaves=leaves, wool_red=wool, cushion=cushion, door=door, iron=iron, bookshelf=bookshelf, cat_fur=cat_fur, cat_white=cat_white)
+             leaves=leaves, wool_red=wool, cushion=cushion, door=door, iron=iron, bookshelf=bookshelf, cat_fur=cat_fur, cat_white=cat_white,
+             shoe_canvas=shoe_canvas, shoe_canvas_tongue=shoe_canvas_tongue, shoe_rubber=shoe_rubber, shoe_outsole=shoe_outsole,
+             shoe_lace=shoe_lace, shoe_lining=shoe_lining)
 def tile(name):
     if name == 'mossy_cobble': return mossy(cobblestone(21), 22)
     if name == 'mossy_stone_bricks': return mossy(stone_bricks(23), 24)

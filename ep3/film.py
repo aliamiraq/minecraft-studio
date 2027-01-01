@@ -712,6 +712,25 @@ def shoe_splashes(center, tag):
             return (x, y, 0.35 * (1 - u) + 0.006) if u < 0.9 else (x, y, 0.006)
         bake_vec(ob, 'location', pos)
         bake_vec(ob, 'scale', lambda t, ph=ph: (1, 1, 6) if ((t + ph) % 0.6) / 0.6 < 0.9 else (2.5, 2.5, 0.4), interp='CONSTANT')
+def shoe_rain():
+    """rain streaks falling between the lens and the shoe in the pulled-back hook / loop framing (the global rain is kept
+    off these lenses): one streak field in Nova's own frame, built for the hook spot and the loop spot, each visible only
+    in its shot; period 1.2 m at 8 m/s, so t = 0 and t = 30 land on the same phase (seamless loop)"""
+    mat = bpy.data.materials['rain']; rr = random.Random(91); m = MB()
+    cams = [Vector((SHOE_REL[0] + SHOE_CAM[0] * k, 0.06 + SHOE_CAM[1] * k, 0.12 + SHOE_CAM[2] * k)) for k in (0.9, 1.0, 1.1)]
+    n = 0
+    while n < 70:
+        x, y, z = rr.uniform(-0.7, 1.1), rr.uniform(-1.6, 0.9), rr.uniform(0.0, 1.2)
+        if min((Vector((x, y, 0.5)) - Vector((c.x, c.y, 0.5))).length for c in cams) < 0.32: continue   # never on the lens
+        if abs(x - SHOE_REL[0]) < 0.2 and -0.2 < y < 0.28: continue                                          # not through the shoe
+        L = rr.uniform(0.08, 0.14)
+        for zz in (z, z + 1.2): m.box(x, y, zz, 0.004, 0.004, L, mat)
+        n += 1
+    for (nm, tt) in (('shoe_rain_hook', 0.0), ('shoe_rain_loop', 30.0)):
+        ob = MB(); ob.v, ob.f, ob.mi, ob.mats, ob.uv = list(m.v), list(m.f), list(m.mi), list(m.mats), list(m.uv)
+        o = ob.build(nm); c = nova_rel(tt, (0, 0, 0)); o.location = (c.x, c.y, 0.0); o.rotation_euler = (0, 0, math.radians(nova_rotz(tt)))
+        bake(o, 'location', 2, lambda t: -((t * 8.0) % 1.2))
+        hide_when(o, (lambda nm_: lambda t: shot_at(t)['n'] == ('01_hook_shoe' if nm_ == 'shoe_rain_hook' else '17_loop_shoe'))(nm))
 # ------------------------------------------------------------ cast acting: NOVA (real clock, t = seconds)
 NOVA_Y = Tr([(0, -12.0), (5.4, -12.0, 'i'), (5.9, -11.6, 'l'), (8.0, -9.1, 'l'), (9.6, -7.15, 'l'), (11.4, -4.95, 'l'), (12.3, -3.6, 'o'),
              (13.0, -2.0), (19.6, -2.0, 'o'), (20.2, -2.3), (30, -2.3)])
@@ -754,6 +773,100 @@ def euler_pointing(d):
     d = Vector(d).normalized(); a = math.acos(clamp(-d.z, -1, 1)); c = math.atan2(-d.x, d.y) if math.sin(a) > 1e-5 else 0.0
     return (math.degrees(a), 0.0, math.degrees(c))
 
+# ------------------------------------------------------------ Nova's red high-top, modelled for the hook / loop ECU only
+# (the 64x64 atlas shoe is 4 px wide = flat bands up close). Built on a 1/64 m pixel grid in the leg's own space (ground
+# at z = -0.75, toe +Y), 16x16 pixel-art tiles at 4 tiles per metre (closest filtering), visible only in 01 + 17 so every
+# other shot stays identical to the delivered render.
+SHOE_SHOTS = ('01_hook_shoe', '17_loop_shoe')
+def in_shoe_shot(t): return shot_at(t)['n'] in SHOE_SHOTS
+U = 1 / 64.0
+SH_CANVAS = mat_px('shoe_canvas', rough=0.78, bump=0.35, scale=4.0, wet=0.15)
+SH_TONGUE = mat_px('shoe_canvas_tongue', rough=0.78, bump=0.3, scale=4.0, wet=0.15)
+SH_RUBBER = mat_px('shoe_rubber', rough=0.5, bump=0.25, scale=4.0, wet=0.15, spec=0.5)
+SH_SOLE = mat_px('shoe_outsole', rough=0.55, bump=0.5, scale=4.0, wet=0.2)
+SH_LACE = mat_px('shoe_lace', rough=0.8, bump=0.3, scale=8.0)
+SH_LINING = mat_px('shoe_lining', rough=0.85, bump=0.2, scale=4.0)
+def blood_gloss(name, hexcol, rough=0.1, coat=1.0):
+    """stylised wet blood: deep crimson / maroon, glossy clear coat (reads darker + wetter than the bright red canvas)"""
+    m = flat(name, srgb(hexcol), rough, spec=0.6); b = _principled(m)
+    for k, v in (('Coat Weight', coat), ('Coat Roughness', 0.03), ('Coat IOR', 1.5)):
+        try: b.inputs[k].default_value = v
+        except Exception: pass
+    return m
+BLOOD_S = blood_gloss('blood_shoe', '#4c030a', 0.12)         # main pad / toes
+BLOOD_S_DK = blood_gloss('blood_shoe_dk', '#2a0105', 0.16)   # clotted edges, older specks
+BLOOD_S_HI = blood_gloss('blood_shoe_hi', '#760812', 0.05)   # fresh wet core (still far darker than the canvas)
+
+def sneaker(mb, s):
+    """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground."""
+    G = -0.75
+    def B(x0, x1, y0, y1, h0, h1, m):
+        xa, xb = sorted((s * x0 * U, s * x1 * U))
+        mb.box((xa + xb) / 2, (y0 + y1) / 2 * U, G + (h0 + h1) / 2 * U, xb - xa, (y1 - y0) * U, (h1 - h0) * U, m)
+    B(-9.5, 9.5, -10.5, 14.5, 0.0, 1.2, SH_SOLE)          # outsole (gum tread)
+    B(-9.4, 9.4, -10.4, 14.4, 1.2, 3.6, SH_RUBBER)        # white midsole wall
+    B(-9.55, 9.55, -10.55, 14.55, 2.5, 2.9, SH_SOLE)      # thin dark pin stripe round the sole
+    B(-9.2, 9.2, 10.0, 14.2, 3.6, 5.6, SH_RUBBER)         # rubber toe cap
+    B(-8.0, 8.0, 10.5, 13.4, 5.6, 6.0, SH_RUBBER)         # toe-cap top step (rounded look)
+    B(-9.0, 9.0, 1.0, 12.4, 3.6, 6.6, SH_CANVAS)          # vamp (flat top at 6.6 U)
+    B(-9.0, 9.0, -9.6, 1.6, 3.6, 16.4, SH_CANVAS)         # quarters / shaft
+    B(-9.25, 9.25, -10.35, -9.5, 3.6, 6.4, SH_RUBBER)     # heel counter strip
+    B(-1.6, 1.6, -10.7, -9.5, 11.0, 17.2, SH_SOLE)        # heel pull tab
+    for k in (-1, 1):                                     # eyelet facings either side of the tongue
+        B(k * 3.2, k * 8.6, 1.6, 2.3, 6.6, 16.2, SH_CANVAS)
+    B(-3.0, 3.0, 1.0, 2.0, 6.6, 18.6, SH_TONGUE)          # tongue, standing proud of the collar
+    B(-3.2, 3.2, 1.3, 2.05, 17.4, 18.8, SH_LINING)        # tongue top edge (cream)
+    # padded collar ring (front open for the tongue) + cream lining edge
+    B(-9.7, 9.7, -10.2, -8.3, 16.4, 18.0, SH_CANVAS)
+    for k in (-1, 1):
+        B(k * 8.1, k * 9.7, -10.2, 1.8, 16.4, 18.0, SH_CANVAS)
+        B(k * 8.0, k * 8.4, -10.0, 1.6, 17.9, 18.3, SH_LINING)
+    B(-8.4, 8.4, -10.0, -9.6, 17.9, 18.3, SH_LINING)
+    # ankle patch (inner side): a plain stepped cream disc, no logo
+    xi = -9.0 - 0.15
+    for (dy, dh, w, hh) in ((0, 0, 3.0, 1.6), (0, 0, 1.8, 2.8)):
+        B(xi - 0.25, xi, -5.0 - w / 2, -5.0 + w / 2, 12.5 - hh / 2, 12.5 + hh / 2, SH_LINING)
+    # eyelets (metal) + criss-cross flat laces on the front of the throat
+    rows = (7.6, 9.6, 11.6, 13.6, 15.6)
+    for h in rows:
+        for k in (-1, 1): B(k * 4.9, k * 6.3, 2.3, 2.7, h - 0.7, h + 0.7, IRON_M)
+        B(-5.6, 5.6, 2.55, 3.05, h - 0.35, h + 0.35, SH_LACE)
+    for a, b in zip(rows[:-1], rows[1:]):
+        L = math.hypot(11.2, b - a); ang = math.degrees(math.atan2(b - a, 11.2))
+        for k in (-1, 1):
+            mb.rbox((0, 3.2 * U, G + (a + b) / 2 * U), (L * U, 0.5 * U, 0.6 * U), SH_LACE, rot=(0, k * ang, 0))
+    # bow: two flat loops + tails on top
+    for k in (-1, 1):
+        mb.rbox((s * 0 + k * 2.6 * U, 3.5 * U, G + 16.6 * U), (4.2 * U, 0.6 * U, 2.0 * U), SH_LACE, rot=(0, k * 22, 0))
+        mb.rbox((k * 1.6 * U, 3.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
+    B(-0.8, 0.8, 3.0, 3.9, 16.0, 17.2, SH_LACE)          # knot
+
+def shoe_blood(mb):
+    """the bloody CAT PAW PRINT on the right toe (vamp top) + drips over the toe cap + spatter: blocky cubes only"""
+    G = -0.75; top = G + 6.6 * U
+    cx, cy = 0.5 * U, 5.0 * U
+    def cube(x, y, z, sx, sy, sz, m): mb.box(x, y, z, sx, sy, sz, m)
+    # pad (3 stacked layers: dark clotted rim, main, wet core) and 4 toes
+    cube(cx, cy, top + 0.35 * U, 5.2 * U, 4.0 * U, 0.7 * U, BLOOD_S_DK)
+    cube(cx, cy + 0.15 * U, top + 0.75 * U, 4.2 * U, 3.2 * U, 0.7 * U, BLOOD_S)
+    cube(cx - 0.3 * U, cy + 0.4 * U, top + 1.1 * U, 2.0 * U, 1.6 * U, 0.5 * U, BLOOD_S_HI)
+    for (dx, dy) in ((-3.4, 3.2), (-1.2, 4.6), (1.2, 4.6), (3.4, 3.2)):
+        cube(cx + dx * U, cy + dy * U, top + 0.35 * U, 1.9 * U, 1.9 * U, 0.7 * U, BLOOD_S_DK)
+        cube(cx + dx * U, cy + (dy + 0.1) * U, top + 0.8 * U, 1.3 * U, 1.3 * U, 0.6 * U, BLOOD_S)
+    # a drip running off the toe of the print: over the vamp nose, down its front face, pooling on the toe cap
+    cube(1.6 * U, 10.6 * U, top + 0.3 * U, 1.0 * U, 3.2 * U, 0.6 * U, BLOOD_S)
+    cube(1.6 * U, 12.55 * U, G + 5.9 * U, 1.0 * U, 0.5 * U, 1.6 * U, BLOOD_S)
+    cube(1.6 * U, 13.0 * U, G + 6.25 * U, 1.6 * U, 1.4 * U, 0.6 * U, BLOOD_S_HI)
+    cube(-4.0 * U, 14.35 * U, G + 4.8 * U, 1.0 * U, 0.6 * U, 1.4 * U, BLOOD_S_DK)     # a second run down the toe-cap front
+    cube(-4.0 * U, 14.5 * U, G + 3.9 * U, 0.8 * U, 0.6 * U, 0.8 * U, BLOOD_S)
+    # spatter on the outer (+X) side and the toe cap
+    rr = random.Random(57)
+    for (y, h, w) in ((7.5, 4.6, 1.0), (4.0, 10.5, 0.8), (-2.0, 8.0, 0.7), (9.0, 2.2, 0.8), (0.5, 13.2, 0.6)):
+        xf = 9.4 if h < 3.6 else 9.0                      # sole wall sticks out further than the canvas
+        cube((xf + 0.2) * U, y * U, G + h * U, 0.4 * U, w * U, w * U, BLOOD_S_DK if rr.random() < 0.5 else BLOOD_S)
+    for (x, y) in ((-6.0, 11.5), (5.5, 12.0)):
+        cube(x * U, y * U, G + 6.15 * U, 0.9 * U, 0.9 * U, 0.35 * U, BLOOD_S_DK)
+
 def build_nova():
     nova = humanoid('nova', PT.nova_atlas(), slim=True, extras=nova_extras)
     aw = 3 * P
@@ -762,7 +875,12 @@ def build_nova():
     pob.parent = nova['leg1']; pob.location = (0.0, 0.128, -0.64); pob.rotation_euler = (math.radians(90), 0, 0)
     bm2 = MB()
     for (x, z) in ((0.07, -0.6), (-0.08, -0.7), (0.09, -0.72)): bm2.box(x, 0.129, z, 0.02, 0.006, 0.02, BLOOD_DK)
-    bm2.build('boot_specks', nova['leg1'])
+    bsp = bm2.build('boot_specks', nova['leg1'])
+    for ob_ in (pob, bsp): hide_when(ob_, lambda t: not in_shoe_shot(t))
+    for sd in (1, -1):
+        smb = MB(); sneaker(smb, sd)
+        if sd == 1: shoe_blood(smb)
+        sob = smb.build('sneaker%d' % sd, nova['leg%d' % sd]); hide_when(sob, in_shoe_shot)
     def loc(t):
         x, y = nova_xy(t); w = walk_amt(t)
         return (x, y, 0.025 * w * abs(math.sin(math.pi * nova_dist(t) / (STRIDE / 2) * 0.5)))
@@ -847,21 +965,37 @@ def g_pt(t, name):
     st = g_state(max(t, 23.0)); W = GG.fk(st[2], st[0], st[1]); return Vector(GG.point(W, name))
 
 def end_drop():
-    """S17: one blood drop from the grin lands next to her shoe (and the same splat sits by her shoe in the hook, so
-    the loop matches)"""
-    land = (PATH_X + 0.32, END_Y + 0.05); hook = (PATH_X + 0.32, START_Y + 0.05)
-    m = MB(); m.box(0, 0, 0, 0.022, 0.022, 0.03, BLOOD_W); d = m.build('end_drop')
+    """S17: one blood drop from the grin lands next to her shoe; the same splat sits by her shoe in the hook (same spot in
+    HER frame, same cube layout), so the loop matches. Old world-placed hook_splat kept for every other shot."""
+    hook = (PATH_X + 0.32, START_Y + 0.05)
+    SPLAT_REL = (0.40, 0.16, 0.0)
     T0, T1 = 29.2, 29.55
+    land = nova_rel(T1, SPLAT_REL)
+    m = MB(); m.box(0, 0, 0, 0.022, 0.022, 0.03, BLOOD_S_HI); d = m.build('end_drop')
     def pos(t):
         if t < T0: return PARK
         if t < T1: u = (t - T0) / (T1 - T0); return (land[0], land[1], 1.45 * (1 - u * u) + 0.01)
         return PARK
     bake_vec(d, 'location', pos)
-    for (c, vis, nm) in ((land, lambda t: t >= T1, 'end_splat'), (hook, lambda t: True, 'hook_splat')):
-        sm = MB(); rr = random.Random(5)
-        sm.box(c[0], c[1], 0.004, 0.05, 0.045, 0.006, BLOOD_W)
-        for k in range(5): sm.box(c[0] + rr.uniform(-0.06, 0.06), c[1] + rr.uniform(-0.06, 0.06), 0.004, 0.016, 0.016, 0.006, BLOOD)
-        ob = sm.build(nm); hide_when(ob, vis)
+    sm = MB(); rr = random.Random(5)
+    sm.box(0, 0, 0.004, 0.05, 0.045, 0.006, BLOOD_W)
+    for k in range(5): sm.box(rr.uniform(-0.06, 0.06), rr.uniform(-0.06, 0.06), 0.004, 0.016, 0.016, 0.006, BLOOD)
+    ob = sm.build('hook_splat', loc=(hook[0], hook[1], 0.0)); hide_when(ob, lambda t: not in_shoe_shot(t))
+    # the shoe-shot splat: dark glossy maroon cubes, layered (clotted rim, body, wet core) + satellite drops
+    rr = random.Random(5)
+    def splat_mesh(nm):
+        q = MB()
+        q.box(0, 0, 0.003, 0.075, 0.062, 0.006, BLOOD_S_DK)
+        q.box(0.004, -0.002, 0.007, 0.056, 0.046, 0.006, BLOOD_S)
+        q.box(-0.006, 0.004, 0.0105, 0.026, 0.02, 0.004, BLOOD_S_HI)
+        r2 = random.Random(9)
+        for k in range(7):
+            a = r2.uniform(0, 2 * math.pi); dd = r2.uniform(0.055, 0.11); w = r2.uniform(0.01, 0.02)
+            q.box(dd * math.cos(a), dd * math.sin(a), 0.004, w, w, 0.007, BLOOD_S if k % 2 else BLOOD_S_DK)
+        return q
+    for (nm, tt, vis) in (('hook_splat_s', 0.0, lambda t: shot_at(t)['n'] == '01_hook_shoe'), ('end_splat', T1, lambda t: t >= T1)):
+        c = nova_rel(tt, SPLAT_REL); ob = splat_mesh(nm).build(nm, loc=(c[0], c[1], 0.0))
+        ob.rotation_euler = (0, 0, math.radians(nova_rotz(tt))); hide_when(ob, vis)
 # ------------------------------------------------------------ wet bushes she pushes through (S06)
 def bushes():
     rr = random.Random(81)
@@ -910,13 +1044,20 @@ def L2(a, b, e='s'):
     return f
 def nface(t):
     x, y = nova_xy(t); return Vector((x, y + 0.2, 1.72))
+def nova_rel(t, v):
+    """a point given in Nova's own frame (x = her right, y = forward) -> world, following her position AND heading, so the
+    hook (t=0, heading 0) and the loop end (t=30, heading 12 deg) frame the shoe identically for the seamless loop"""
+    x, y = nova_xy(t); r = math.radians(nova_rotz(t)); c, sn = math.cos(r), math.sin(r)
+    return Vector((x + v[0] * c - v[1] * sn, y + v[0] * sn + v[1] * c, v[2]))
 def shoe(t):
-    x, y = nova_xy(t); return Vector((x + SHOE_REL[0], y + 0.13, 0.07))
-SHOE_CAM = Vector((0.2, 0.55, 0.13))
+    return nova_rel(t, (SHOE_REL[0], 0.06, 0.12))          # centre of the modelled right high-top
+SHOE_CAM = (0.30, 0.80, 0.40)                               # pulled back (was 0.2, 0.55, 0.13): shoe + foot + shin read
+def shoe_cam(t, k): return nova_rel(t, (SHOE_REL[0] + SHOE_CAM[0] * k, 0.06 + SHOE_CAM[1] * k, 0.12 + SHOE_CAM[2] * k))
+def shoe_tgt(t): return nova_rel(t, (SHOE_REL[0] - 0.02, 0.02, 0.17))
 COOL = (0.6, 0.72, 1.0); WARM = (1.0, 0.82, 0.6)
 SHOTS = [
-    dict(n='01_hook_shoe', t0=0.0, t1=1.5, cam=lambda u, t: shoe(0) + SHOE_CAM * (1.0 - 0.1 * smooth(u)), tgt=lambda u, t: shoe(0) + Vector((0.0, 0.0, 0.03)),
-         lens=(40, 40), roll=0, shake=0.0015, still=0.6, fill=(4.0, WARM), fstop=4.0),
+    dict(n='01_hook_shoe', t0=0.0, t1=1.5, cam=lambda u, t: shoe_cam(0, 1.0 - 0.1 * smooth(u)), tgt=lambda u, t: shoe_tgt(0),
+         lens=(40, 40), roll=0, shake=0.0015, still=0.6, fill=(4.0, WARM), fstop=5.6),
     dict(n='02_nova_cu', t0=1.5, t1=3.2, cam=lambda u, t: nface(t) + Vector((0.3, 1.7 - 0.2 * smooth(u), -0.18)), tgt=lambda u, t: nface(t) + Vector((0, 0, -0.1)),
          lens=(45, 45), roll=-2, shake=0.002, still=2.6, fill=(14.0, WARM), fstop=2.8),
     dict(n='03_pov_prints', t0=3.2, t1=5.4, cam=L2((0.12, -11.35, 0.32), (0.15, -10.2, 0.36)), tgt=L2((0.38, -8.6, 0.0), (0.42, -6.8, 0.05)),
@@ -947,12 +1088,14 @@ SHOTS = [
          lens=(58, 62), roll=4, shake=0.0015, still=25.9, fill=(0.6, COOL), fstop=2.8, focus=lambda u, t, p: (g_head_world(t) - p).length),
     dict(n='16_title', t0=26.4, t1=28.6, cam=L2((PATH_X + 0.27, END_Y + 2.7, 1.45), (PATH_X + 0.25, END_Y + 2.5, 1.45)),
          tgt=lambda u, t: (nface(t) + g_head_world(t)) * 0.5 + Vector((0, 0, -0.12)), lens=(32, 33), roll=0, shake=0.001, still=27.6, fill=(8.0, WARM), fstop=4.0),
-    dict(n='17_loop_shoe', t0=28.6, t1=30.0, cam=lambda u, t: shoe(t) + SHOE_CAM * (1.0 + 0.1 * (1 - smooth(u))), tgt=lambda u, t: shoe(t) + Vector((0.0, 0.0, 0.03)),
-         lens=(40, 40), roll=0, shake=0.0015, still=29.8, fill=(4.0, WARM), fstop=2.8),
+    dict(n='17_loop_shoe', t0=28.6, t1=30.0, cam=lambda u, t: shoe_cam(t, 1.0 + 0.1 * (1 - smooth(u))), tgt=lambda u, t: shoe_tgt(t),
+         lens=(40, 40), roll=0, shake=0.0015, still=29.8, fill=(4.0, WARM), fstop=5.6),
 ]
 # beam points back down at the shoe at the end (matches the hook)
 _bt = beam_target
 def beam_target(t):
+    if t >= 28.6:                                            # shot 17: exactly the hook's beam, in her own frame
+        return nova_rel(t, (0.2, 0.55, 0.0))
     if t >= 28.3:
         x, y = nova_xy(t); return Vector((x + 0.2, y + 0.55, 0.0)).lerp(_bt(28.3), 1 - smooth((t - 28.3) / 0.35))
     return _bt(t)
@@ -1145,7 +1288,7 @@ def main():
         lookdev_main(); return
     build_forest(); build_lair(); build_cages(); build_prints(); rain(); bushes()
     shoe_splashes((PATH_X + 0.125, START_Y + 0.1), 'a'); shoe_splashes((PATH_X + 0.125, END_Y + 0.1), 'b')
-    nova = build_nova()
+    nova = build_nova(); shoe_rain()
     grinner = Grinner('grinner', gape=0.35); grinner.bake(g_state)
     end_drop(); lights_world()
     cams_s = build_cameras(False, fills=not LONG)
