@@ -1,0 +1,143 @@
+name: EP3 FOLLOW THE PAWS (Blender render)
+# camera=short -> 9:16 Short (primary framing), camera=long -> 16:9 long-version camera (own framing, same animation).
+# Concurrency: max-parallel 8 render shards in ONE run; keep the TOTAL across all running workflows <= 8 (one account).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'lookdev (creature + textures sheet) | preview (1 still per shot) | draft (360x640) | full (short 1080x1920 / long 1920x1080)'
+        default: 'preview'
+      camera:
+        description: 'short (9:16) | long (16:9)'
+        default: 'short'
+      samples:
+        description: 'Cycles samples (0 = mode default: full 16, preview 32, lookdev 64). Shorts 16, long 48.'
+        default: '0'
+      shards:
+        description: 'render shards for draft/full (short 16 spp: 18 = 100 frames each; long 48 spp: 36 = 50 frames each). max-parallel 8 queues the rest.'
+        default: '18'
+      timing:
+        description: '1 = preview job also renders delivery-quality frames (short 1080x1920 16 spp, long 1920x1080 48 spp) and reports seconds per frame'
+        default: '0'
+      frames:
+        description: 'optional comma list of frames to render as stills (test)'
+        default: ''
+      exposure:
+        description: 'global exposure offset (stops)'
+        default: '0'
+permissions:
+  contents: write
+concurrency:
+  group: ep3-${{ github.event.inputs.mode }}-${{ github.event.inputs.camera }}
+  cancel-in-progress: false
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 36 ] && SH=36; [ "$SH" -lt 1 ] && SH=1
+          case "${{ github.event.inputs.mode }}" in preview|lookdev) SH=1;; esac
+          [ -n "${{ github.event.inputs.frames }}" ] && [ "$SH" -gt 8 ] && SH=8
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        timeout-minutes: 20
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq && \
+            timeout 420 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 ffmpeg > /dev/null && break
+            echo "apt attempt $i failed/hung, retrying"; sleep 10
+          done
+      - name: Render shard
+        run: |
+          set -o pipefail
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P ep3/film.py -- \
+            --mode ${{ github.event.inputs.mode }} --camera ${{ github.event.inputs.camera }} --samples ${{ github.event.inputs.samples }} \
+            --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out --timing ${{ github.event.inputs.timing }} \
+            --frames '${{ github.event.inputs.frames }}' --exposure '${{ github.event.inputs.exposure }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 400
+          ls out | wc -l
+      - name: Encode segment
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.mode != 'lookdev' && github.event.inputs.frames == ''
+        run: |
+          FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
+          mkdir -p seg
+          ffmpeg -y -loglevel error -framerate 60 -start_number $FIRST -i out/f_%05d.png -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_$(printf %03d ${{ matrix.shard }}).mp4
+          rm -rf out && mkdir out && mv seg/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: out/
+          retention-days: 5
+  combine:
+    needs: [render]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Build output
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          M=${{ github.event.inputs.mode }}; C=${{ github.event.inputs.camera }}; D=renders/ep3; mkdir -p $D
+          if [ -n "${{ github.event.inputs.frames }}" ]; then
+            mkdir -p $D/test && cp parts/f_*.png $D/test/
+          elif [ "$M" = "lookdev" ]; then
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=540:960,tile=6x1:padding=6:color=black" -frames:v 1 $D/grinner_v8_sheet.jpg
+            cp $D/grinner_v8_sheet.jpg ep3/grinner_v8_sheet.jpg
+            rm -rf $D/lookdev && mkdir -p $D/lookdev && cp parts/f_*.png $D/lookdev/
+          elif [ "$M" = "preview" ]; then
+            S=$([ "$C" = "long" ] && echo "384:216,tile=4x6" || echo "216:384,tile=7x3")
+            ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=$S:padding=4:color=black" -frames:v 1 $D/preview_sheet_$C.jpg
+            rm -rf $D/preview_$C && mkdir -p $D/preview_$C && cp parts/f_*.png $D/preview_$C/
+            if [ -d parts/timing ]; then rm -rf $D/timing && mkdir -p $D/timing && cp parts/timing/* $D/timing/; fi
+          else
+            bash ep3/post.sh parts $D/follow_the_paws_${M}_${C}.mp4 $C
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ep3-output
+          path: renders/ep3/
+      - name: Publish video to a release
+        if: github.event.inputs.mode != 'preview' && github.event.inputs.mode != 'lookdev' && github.event.inputs.frames == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "ep3-${{ github.event.inputs.mode }}-${{ github.event.inputs.camera }}-${{ github.run_id }}" renders/ep3/*.mp4 --target ${GITHUB_REF_NAME} --title "FOLLOW THE PAWS ${{ github.event.inputs.mode }} ${{ github.event.inputs.camera }} (run ${{ github.run_id }})" --notes-file ep3/DESCRIPTION.txt --prerelease || true
+          find renders/ep3 -name '*.mp4' -size +95M -delete
+      - name: Commit output
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add renders ep3/grinner_v8_sheet.jpg 2>/dev/null || git add renders
+          git commit -m "EP3 ${{ github.event.inputs.mode }} ${{ github.event.inputs.camera }} [skip ci]" || exit 0
+          for i in 1 2 3 4 5; do git pull --rebase -X theirs origin ${GITHUB_REF_NAME} && git push && break; sleep 5; done
