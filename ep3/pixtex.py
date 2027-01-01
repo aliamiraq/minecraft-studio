@@ -223,11 +223,20 @@ def shoe_lining(seed=46):
     t = 0.55 + 0.3 * (vnoise(N, 3, seed) - 0.5) + 0.2 * (white(N, seed + 1) - 0.5)
     return rgba(ramp(['#a89f8a', '#c9c1ac', '#ddd6c2', '#ebe5d4'], np.round(np.clip(t, 0, 1) * 4) / 4))
 
+def pants_cargo(seed=47):
+    """Nova's black cargo pants up close: charcoal twill with diagonal ribs, a darker seam column, light stitch dots"""
+    y, x = np.mgrid[0:N, 0:N]
+    t = 0.5 + ((x + y) % 3 == 0) * -0.14 + ((x + y) % 3 == 1) * 0.06 + 0.3 * (vnoise(N, 4, seed) - 0.5) + 0.16 * (white(N, seed + 1) - 0.5)
+    c = ramp(['#0a0a0c', '#131317', '#1c1c22', '#26262e', '#32323c', '#40404a'], np.round(np.clip(t, 0, 1) * 5) / 5)
+    c[:, 7] *= 0.6                                                          # side seam
+    c[::3, 8] = rgb('#5a5a62')                                                   # stitch dots beside it
+    return rgba(c)
+
 TILES = dict(grass_top=grass_top, grass_side=grass_side, dirt=dirt, path_top=path_top, oak_planks=oak_planks, dark_planks=dark_planks,
              log_side=log_side, log_top=log_top, stone_bricks=stone_bricks, brick=brick, cobblestone=cobblestone, glass=glass,
              leaves=leaves, wool_red=wool, cushion=cushion, door=door, iron=iron, bookshelf=bookshelf, cat_fur=cat_fur, cat_white=cat_white,
              shoe_canvas=shoe_canvas, shoe_canvas_tongue=shoe_canvas_tongue, shoe_rubber=shoe_rubber, shoe_outsole=shoe_outsole,
-             shoe_lace=shoe_lace, shoe_lining=shoe_lining)
+             shoe_lace=shoe_lace, shoe_lining=shoe_lining, pants_cargo=pants_cargo)
 def tile(name):
     if name == 'mossy_cobble': return mossy(cobblestone(21), 22)
     if name == 'mossy_stone_bricks': return mossy(stone_bricks(23), 24)

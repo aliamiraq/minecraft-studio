@@ -110,7 +110,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
           M=${{ github.event.inputs.mode }}; C=${{ github.event.inputs.camera }}; D=renders/ep3; mkdir -p $D
           if [ -n "${{ github.event.inputs.frames }}" ]; then
-            mkdir -p $D/test && cp parts/f_*.png $D/test/
+            # QA stills are committed; big frame batches (re-render patches) stay in the part-* artifacts only
+            if [ $(ls parts/f_*.png | wc -l) -le 16 ]; then mkdir -p $D/test && cp parts/f_*.png $D/test/; fi
           elif [ "$M" = "lookdev" ]; then
             ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=540:960,tile=6x1:padding=6:color=black" -frames:v 1 $D/grinner_v8_sheet.jpg
             cp $D/grinner_v8_sheet.jpg ep3/grinner_v8_sheet.jpg

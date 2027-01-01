@@ -786,6 +786,7 @@ SH_RUBBER = mat_px('shoe_rubber', rough=0.5, bump=0.25, scale=4.0, wet=0.15, spe
 SH_SOLE = mat_px('shoe_outsole', rough=0.55, bump=0.5, scale=4.0, wet=0.2)
 SH_LACE = mat_px('shoe_lace', rough=0.8, bump=0.3, scale=8.0)
 SH_LINING = mat_px('shoe_lining', rough=0.85, bump=0.2, scale=4.0)
+SH_PANTS = mat_px('pants_cargo', rough=0.85, bump=0.35, scale=4.0, wet=0.1)
 def blood_gloss(name, hexcol, rough=0.1, coat=1.0):
     """stylised wet blood: deep crimson / maroon, glossy clear coat (reads darker + wetter than the bright red canvas)"""
     m = flat(name, srgb(hexcol), rough, spec=0.6); b = _principled(m)
@@ -841,6 +842,14 @@ def sneaker(mb, s):
         mb.rbox((k * 2.2 * U, 11.6 * U, G + 16.8 * U), (3.2 * U, 0.5 * U, 1.4 * U), SH_LACE, rot=(0, k * 22, 0))
         mb.rbox((k * 1.6 * U, 11.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
     B(-0.8, 0.8, 11.0, 11.9, 16.0, 17.2, SH_LACE)        # knot
+    # lower pant leg at the same pixel density (the atlas leg is 4 px wide = a flat dark slab this close): a sleeve over
+    # the leg box up to the hip, a rolled cuff resting on the collar, a cargo pocket + flap on the outer side
+    B(-8.25, 8.25, -8.25, 8.25, 18.0, 47.5, SH_PANTS)
+    B(-8.9, 8.9, -8.9, 8.9, 18.3, 21.0, SH_PANTS)       # rolled cuff
+    B(-8.6, 8.6, -8.6, 8.6, 21.0, 21.5, SH_PANTS)       # cuff edge step
+    B(8.25, 9.0, -4.5, 4.5, 26.0, 35.0, SH_PANTS)       # cargo pocket (outer side)
+    B(8.25, 9.35, -4.9, 4.9, 34.5, 36.5, SH_PANTS)      # pocket flap
+    B(9.0, 9.45, -0.6, 0.6, 34.9, 35.7, IRON_M)         # snap button
 
 def shoe_blood(mb):
     """the bloody CAT PAW PRINT on the right toe (vamp top) + drips over the toe cap + spatter: blocky cubes only"""
