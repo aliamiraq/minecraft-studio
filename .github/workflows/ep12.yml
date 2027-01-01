@@ -1,0 +1,135 @@
+name: EP1+EP2 rebuild with the EP3 look (Blender render)
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: 'ep1 (WRONG CAT v2, ep1/film.py) | ep2r (HE LET IT IN v6, ep2r/film.py)'
+        default: 'ep1'
+      mode:
+        description: 'qa (first/middle/last frame of every shot, 1080x1920 16 spp) | full (every frame, 1080x1920, 60 fps, 16 spp + OIDN)'
+        default: 'qa'
+      shards:
+        description: 'number of shards (jobs)'
+        default: '4'
+      par:
+        description: 'max shards running at the same time (account cap is 8 in total)'
+        default: '4'
+      frames:
+        description: 'optional comma list of frames (test stills)'
+        default: ''
+      exposure:
+        description: 'global exposure offset (stops)'
+        default: '0'
+      next:
+        description: 'after a successful full render, dispatch this film next (full, same shards/par) - e.g. ep2r'
+        default: ''
+      next_shards:
+        description: 'shards for the chained run'
+        default: '24'
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: ep12-${{ github.event.inputs.film }}-${{ github.event.inputs.mode }}
+  cancel-in-progress: false
+env:
+  BLENDER: blender-4.2.5-linux-x64
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 40 ] && SH=40; [ "$SH" -lt 1 ] && SH=1
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(github.event.inputs.par) }}
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: bl
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Get Blender
+        if: steps.bl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender && cd ~/blender
+          curl -sL -o b.tar.xz https://download.blender.org/release/Blender4.2/${BLENDER}.tar.xz
+          tar xf b.tar.xz && rm b.tar.xz
+      - name: Libs
+        timeout-minutes: 20
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq && \
+            timeout 420 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 ffmpeg > /dev/null && break
+            echo "apt attempt $i failed/hung, retrying"; sleep 10
+          done
+          python3 -c "import numpy" 2>/dev/null || pip install -q numpy
+      - name: Render shard
+        run: |
+          set -o pipefail
+          ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P ${{ github.event.inputs.film }}/film.py -- \
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out \
+            --frames '${{ github.event.inputs.frames }}' --exposure '${{ github.event.inputs.exposure }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 400
+          ls out | wc -l
+      - name: Encode segment
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        run: |
+          FIRST=$(ls out | sort | head -1 | sed 's/f_0*\([0-9]*\).png/\1/')
+          N=$(ls out | wc -l)
+          mkdir -p seg
+          ffmpeg -y -loglevel error -framerate 60 -start_number $FIRST -i out/f_%05d.png -frames:v $N -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p seg/seg_$(printf %03d ${{ matrix.shard }}).mp4
+          ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 seg/*.mp4
+          rm -rf out && mkdir out && mv seg/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: out/
+          retention-days: 7
+  combine:
+    needs: [render]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Build output
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          ls parts
+          mkdir -p out
+          if [ "${{ github.event.inputs.film }}" = "ep1" ]; then NAME=wrong_cat_v2; else NAME=he_let_it_in_v6; fi
+          bash ${{ github.event.inputs.film }}/post.sh parts out/$NAME.mp4
+      - uses: actions/upload-artifact@v4
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        with:
+          name: ${{ github.event.inputs.film }}-video
+          path: out/
+          retention-days: 14
+      - name: Publish video to a release
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "${{ github.event.inputs.film }}-v2look-${{ github.run_id }}" out/*.mp4 --target ${GITHUB_REF_NAME} --title "${{ github.event.inputs.film }} rebuilt with the EP3 look (run ${{ github.run_id }})" --notes "Rendered by ${{ github.event.inputs.film }}/film.py (1080x1920, 60 fps, 16 spp + OIDN)" --prerelease || true
+      - name: Chain next film
+        if: github.event.inputs.mode == 'full' && github.event.inputs.next != '' && needs.render.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run ep12.yml --ref ${GITHUB_REF_NAME} -f film=${{ github.event.inputs.next }} -f mode=full -f shards=${{ github.event.inputs.next_shards }} -f par=${{ github.event.inputs.par }} -f exposure=0
