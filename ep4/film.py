@@ -5,7 +5,7 @@
 # cut to black (29.75 s) -> loops to frame 1 (same face framing). Title IT KNOWS HER NAME. (post.sh, 26.7-28.3 s).
 # Nether Steve / Steve's face are NOT shown (Ep5/Ep6).
 # Built on ep3/film.py (helpers, pixel textures ep4/pixtex.py, GRINNER v8 ep4/grinner_geo.py, Nova skin atlas, the modelled
-# red high-top from the Ep3 hook fix 43980d1).
+# red high-top from the Ep3 shoe fix v3b 0be8294).
 # Usage: blender -b -P ep4/film.py -- --mode preview|draft|full|check --samples N --shard 0 --shards 16 --out out [--frames 1,2]
 #        [--timing 1] [--exposure 0]      (check = print where Nova / the grinner land in every shot's frame, no render)
 # Creature inspired by SCP-096 by Dr Dan (scpwiki.com/scp-096), CC BY-SA 3.0.
@@ -550,7 +550,7 @@ def euler_pointing(d):
 
 
 # =====================================================================================================================
-# EP4 "IT KNOWS HER NAME" - everything below is new for episode 4 (helpers above come from ep3/film.py at 2e591fa/43980d1)
+# EP4 "IT KNOWS HER NAME" - everything below is new for episode 4 (helpers above come from ep3/film.py; sneaker = EP3 shoe v3b 0be8294)
 # =====================================================================================================================
 HIT = 11.6                        # MUSIC HIT = the upside-down grin reveal, frame F(11.6) = 697
 TITLE_T = 26.7                    # title IT KNOWS HER NAME. (post.sh, 26.7-28.3 s)
@@ -563,7 +563,7 @@ HANG_XY = (PATH_X - 0.1, -26.9)   # the creature hangs from a branch over the tr
 BRANCH_Z = 4.5                    # branch log centre (0.55 m thick)
 STOP_Y = -24.6
 
-# ------------------------------------------------------------ Nova's modelled red high-tops (from ep3/film.py 43980d1)
+# ------------------------------------------------------------ Nova's modelled red high-tops (EP3 shoe v3b, 0be8294)
 SH_CANVAS = mat_px('shoe_canvas', rough=0.78, bump=0.35, scale=4.0, wet=0.15)
 SH_TONGUE = mat_px('shoe_canvas_tongue', rough=0.78, bump=0.3, scale=4.0, wet=0.15)
 SH_RUBBER = mat_px('shoe_rubber', rough=0.5, bump=0.25, scale=4.0, wet=0.15, spec=0.5)
@@ -578,56 +578,57 @@ def blood_gloss(name, hexcol, rough=0.1, coat=1.0):
         except Exception: pass
     return m
 BLOOD_S = blood_gloss('blood_shoe', '#4c030a', 0.12)
-BLOOD_S_DK = blood_gloss('blood_shoe_dk', '#2a0105', 0.16)
+BLOOD_S_DK = blood_gloss('blood_shoe_dk', '#360206', 0.14)
 BLOOD_S_HI = blood_gloss('blood_shoe_hi', '#760812', 0.05)
 def sneaker(mb, s):
-    """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground."""
+    """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground.
+    The leg box is 16 x 16 U (y -8..8, front +Y): shaft wraps it (y -9.6..9.6), vamp + toe run forward to y 19.5."""
     G = -0.75
     def B(x0, x1, y0, y1, h0, h1, m):
         xa, xb = sorted((s * x0 * U, s * x1 * U))
         mb.box((xa + xb) / 2, (y0 + y1) / 2 * U, G + (h0 + h1) / 2 * U, xb - xa, (y1 - y0) * U, (h1 - h0) * U, m)
-    B(-9.5, 9.5, -10.5, 14.5, 0.0, 1.2, SH_SOLE)          # outsole (gum tread)
-    B(-9.4, 9.4, -10.4, 14.4, 1.2, 3.6, SH_RUBBER)        # white midsole wall
-    B(-9.55, 9.55, -10.55, 14.55, 2.5, 2.9, SH_SOLE)      # thin dark pin stripe round the sole
-    B(-9.2, 9.2, 10.0, 14.2, 3.6, 5.6, SH_RUBBER)         # rubber toe cap
-    B(-8.0, 8.0, 10.5, 13.4, 5.6, 6.0, SH_RUBBER)         # toe-cap top step (rounded look)
-    B(-9.0, 9.0, 1.0, 12.4, 3.6, 6.6, SH_CANVAS)          # vamp (flat top at 6.6 U)
-    B(-9.0, 9.0, -9.6, 1.6, 3.6, 16.4, SH_CANVAS)         # quarters / shaft
+    B(-9.5, 9.5, -10.5, 19.5, 0.0, 1.2, SH_SOLE)          # outsole (gum tread)
+    B(-9.4, 9.4, -10.4, 19.4, 1.2, 3.6, SH_RUBBER)        # white midsole wall
+    B(-9.55, 9.55, -10.55, 19.55, 2.5, 2.9, SH_SOLE)      # thin dark pin stripe round the sole
+    B(-9.2, 9.2, 15.5, 19.2, 3.6, 5.6, SH_RUBBER)         # rubber toe cap
+    B(-8.0, 8.0, 16.0, 18.6, 5.6, 6.0, SH_RUBBER)         # toe-cap top step (rounded look)
+    B(-9.0, 9.0, 9.0, 17.4, 3.6, 6.6, SH_CANVAS)          # vamp (flat top at 6.6 U)
+    B(-9.0, 9.0, -9.6, 9.6, 3.6, 16.4, SH_CANVAS)         # quarters / shaft around the leg
     B(-9.25, 9.25, -10.35, -9.5, 3.6, 6.4, SH_RUBBER)     # heel counter strip
     B(-1.6, 1.6, -10.7, -9.5, 11.0, 17.2, SH_SOLE)        # heel pull tab
     for k in (-1, 1):                                     # eyelet facings either side of the tongue
-        B(k * 3.2, k * 8.6, 1.6, 2.3, 6.6, 16.2, SH_CANVAS)
-    B(-3.0, 3.0, 1.0, 2.0, 6.6, 18.6, SH_TONGUE)          # tongue, standing proud of the collar
-    B(-3.2, 3.2, 1.3, 2.05, 17.4, 18.8, SH_LINING)        # tongue top edge (cream)
+        B(k * 3.2, k * 8.6, 9.6, 10.3, 6.6, 16.2, SH_CANVAS)
+    B(-3.0, 3.0, 9.0, 10.0, 6.6, 18.6, SH_TONGUE)         # tongue, standing proud of the collar
+    B(-3.2, 3.2, 9.3, 10.05, 17.4, 18.8, SH_LINING)       # tongue top edge (cream)
     # padded collar ring (front open for the tongue) + cream lining edge
     B(-9.7, 9.7, -10.2, -8.3, 16.4, 18.0, SH_CANVAS)
     for k in (-1, 1):
-        B(k * 8.1, k * 9.7, -10.2, 1.8, 16.4, 18.0, SH_CANVAS)
-        B(k * 8.0, k * 8.4, -10.0, 1.6, 17.9, 18.3, SH_LINING)
+        B(k * 8.1, k * 9.7, -10.2, 9.8, 16.4, 18.0, SH_CANVAS)
+        B(k * 8.0, k * 8.4, -10.0, 9.6, 17.9, 18.3, SH_LINING)
     B(-8.4, 8.4, -10.0, -9.6, 17.9, 18.3, SH_LINING)
     # ankle patch (inner side): a plain stepped cream disc, no logo
-    xi = -9.0 - 0.15
-    for (dy, dh, w, hh) in ((0, 0, 3.0, 1.6), (0, 0, 1.8, 2.8)):
-        B(xi - 0.25, xi, -5.0 - w / 2, -5.0 + w / 2, 12.5 - hh / 2, 12.5 + hh / 2, SH_LINING)
+    xi = -9.0
+    for (w, hh) in ((3.0, 1.6), (1.8, 2.8)):
+        B(xi - 0.25, xi, -1.0 - w / 2, -1.0 + w / 2, 12.5 - hh / 2, 12.5 + hh / 2, SH_LINING)
     # eyelets (metal) + criss-cross flat laces on the front of the throat
     rows = (7.6, 9.6, 11.6, 13.6, 15.6)
     for h in rows:
-        for k in (-1, 1): B(k * 4.9, k * 6.3, 2.3, 2.7, h - 0.7, h + 0.7, IRON_M)
-        B(-5.6, 5.6, 2.55, 3.05, h - 0.35, h + 0.35, SH_LACE)
+        for k in (-1, 1): B(k * 4.9, k * 6.3, 10.3, 10.7, h - 0.7, h + 0.7, IRON_M)
+        if h == rows[0]: B(-5.6, 5.6, 10.55, 11.05, h - 0.35, h + 0.35, SH_LACE)   # straight bar only at the bottom
     for a, b in zip(rows[:-1], rows[1:]):
         L = math.hypot(11.2, b - a); ang = math.degrees(math.atan2(b - a, 11.2))
         for k in (-1, 1):
-            mb.rbox((0, 3.2 * U, G + (a + b) / 2 * U), (L * U, 0.5 * U, 0.6 * U), SH_LACE, rot=(0, k * ang, 0))
+            mb.rbox((0, (10.9 + 0.25 * (k + 1)) * U, G + (a + b) / 2 * U), (L * U, 0.4 * U, 0.55 * U), SH_LACE, rot=(0, k * ang, 0))
     # bow: two flat loops + tails on top
     for k in (-1, 1):
-        mb.rbox((s * 0 + k * 2.6 * U, 3.5 * U, G + 16.6 * U), (4.2 * U, 0.6 * U, 2.0 * U), SH_LACE, rot=(0, k * 22, 0))
-        mb.rbox((k * 1.6 * U, 3.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
-    B(-0.8, 0.8, 3.0, 3.9, 16.0, 17.2, SH_LACE)          # knot
+        mb.rbox((k * 2.2 * U, 11.6 * U, G + 16.8 * U), (3.2 * U, 0.5 * U, 1.4 * U), SH_LACE, rot=(0, k * 22, 0))
+        mb.rbox((k * 1.6 * U, 11.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
+    B(-0.8, 0.8, 11.0, 11.9, 16.0, 17.2, SH_LACE)        # knot
 
 def shoe_blood(mb):
     """the bloody CAT PAW PRINT on the right toe (vamp top) + drips over the toe cap + spatter: blocky cubes only"""
     G = -0.75; top = G + 6.6 * U
-    cx, cy = 0.5 * U, 5.0 * U
+    cx, cy = 0.5 * U, 11.8 * U
     def cube(x, y, z, sx, sy, sz, m): mb.box(x, y, z, sx, sy, sz, m)
     # pad (3 stacked layers: dark clotted rim, main, wet core) and 4 toes
     cube(cx, cy, top + 0.35 * U, 5.2 * U, 4.0 * U, 0.7 * U, BLOOD_S_DK)
@@ -636,19 +637,28 @@ def shoe_blood(mb):
     for (dx, dy) in ((-3.4, 3.2), (-1.2, 4.6), (1.2, 4.6), (3.4, 3.2)):
         cube(cx + dx * U, cy + dy * U, top + 0.35 * U, 1.9 * U, 1.9 * U, 0.7 * U, BLOOD_S_DK)
         cube(cx + dx * U, cy + (dy + 0.1) * U, top + 0.8 * U, 1.3 * U, 1.3 * U, 0.6 * U, BLOOD_S)
-    # a drip running off the toe of the print: over the vamp nose, down its front face, pooling on the toe cap
-    cube(1.6 * U, 10.6 * U, top + 0.3 * U, 1.0 * U, 3.2 * U, 0.6 * U, BLOOD_S)
-    cube(1.6 * U, 12.55 * U, G + 5.9 * U, 1.0 * U, 0.5 * U, 1.6 * U, BLOOD_S)
-    cube(1.6 * U, 13.0 * U, G + 6.25 * U, 1.6 * U, 1.4 * U, 0.6 * U, BLOOD_S_HI)
-    cube(-4.0 * U, 14.35 * U, G + 4.8 * U, 1.0 * U, 0.6 * U, 1.4 * U, BLOOD_S_DK)     # a second run down the toe-cap front
-    cube(-4.0 * U, 14.5 * U, G + 3.9 * U, 0.8 * U, 0.6 * U, 0.8 * U, BLOOD_S)
-    # spatter on the outer (+X) side and the toe cap
+    # a drip running off the print: over the vamp nose, down its front face, pooling on the toe-cap step
+    cube(2.2 * U, 16.75 * U, top + 0.3 * U, 1.0 * U, 1.3 * U, 0.6 * U, BLOOD_S)
+    cube(2.2 * U, 17.6 * U, G + 6.3 * U, 1.0 * U, 0.4 * U, 0.9 * U, BLOOD_S)
+    cube(2.2 * U, 18.1 * U, G + 6.25 * U, 1.8 * U, 1.2 * U, 0.5 * U, BLOOD_S_HI)
+    cube(-4.0 * U, 19.35 * U, G + 4.7 * U, 1.0 * U, 0.4 * U, 1.4 * U, BLOOD_S_DK)    # a second run down the toe-cap front
+    cube(-4.0 * U, 19.6 * U, G + 3.0 * U, 0.8 * U, 0.4 * U, 0.9 * U, BLOOD_S)
+    # spatter on the outer (+X) side and the toe-cap step
     rr = random.Random(57)
-    for (y, h, w) in ((7.5, 4.6, 1.0), (4.0, 10.5, 0.8), (-2.0, 8.0, 0.7), (9.0, 2.2, 0.8), (0.5, 13.2, 0.6)):
-        xf = 9.4 if h < 3.6 else 9.0                      # sole wall sticks out further than the canvas
-        cube((xf + 0.2) * U, y * U, G + h * U, 0.4 * U, w * U, w * U, BLOOD_S_DK if rr.random() < 0.5 else BLOOD_S)
-    for (x, y) in ((-6.0, 11.5), (5.5, 12.0)):
-        cube(x * U, y * U, G + 6.15 * U, 0.9 * U, 0.9 * U, 0.35 * U, BLOOD_S_DK)
+    for (y, h, w) in ((14.5, 4.6, 1.0), (12.0, 10.5, 0.8), (6.0, 8.0, 0.7), (17.0, 2.2, 0.8), (8.5, 13.2, 0.6)):
+        xf = 9.4 if h < 3.6 else (9.2 if y > 15.5 else 9.0)
+        cube((xf + 0.2) * U, y * U, G + h * U, 0.4 * U, w * U, w * U, BLOOD_S if rr.random() < 0.5 else BLOOD_S_HI)
+    for (x, y) in ((-6.0, 18.0), (5.5, 18.2)):
+        cube(x * U, y * U, G + 6.15 * U, 0.9 * U, 0.9 * U, 0.3 * U, BLOOD_S_DK)
+
+def shoe_shot_blood_tint():
+    """the trail paw prints / splats seen behind the shoe use the same dark glossy blood as the shoe in shots 01 + 17
+    (keyed per frame on the shared materials, so every other shot keeps its delivered look)"""
+    for (m, dark) in ((BLOOD_W, '#4c030a'), (BLOOD, '#3d0207')):
+        base = tuple(_principled(m).inputs['Base Color'].default_value)[:3]; dk = srgb(dark)
+        for c in range(3):
+            bake(m.node_tree, 'nodes["Principled BSDF"].inputs[0].default_value', c,
+                 (lambda c_: lambda t: dk[c_] if in_shoe_shot(t) else base[c_])(c), 'CONSTANT')
 
 
 # ------------------------------------------------------------ extra materials
