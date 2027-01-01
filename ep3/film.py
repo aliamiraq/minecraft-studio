@@ -916,7 +916,7 @@ def build_nova():
         d = beam_target(t) - shoulder_world(t, 1)
         r = -math.radians(nova_rotz(t)); d = Vector((d.x * math.cos(r) - d.y * math.sin(r), d.x * math.sin(r) + d.y * math.cos(r), d.z))
         e = euler_pointing(d)
-        tr_ = 1.2 * noise1(t * 2.0, 88) + (2.5 * noise1(t * 7.0, 89) if t > 22.6 else 0)   # hand tremble (fear later)
+        tr_ = 1.2 * noise1(t * 2.0, 88) + (2.5 * noise1(t * 7.0, 89) if 22.6 < t < 28.6 else 0)   # hand tremble (fear later); steady again in 17 like the hook, so the torch pool does not jitter and the loop matches
         return (e[0] + tr_, e[1], e[2] + tr_)
     def armL(t):
         w = walk_amt(t); ph = 2 * math.pi * nova_dist(t) / STRIDE
