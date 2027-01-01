@@ -453,48 +453,49 @@ SH_SOLE = mat_px('shoe_outsole', rough=0.55, bump=0.5, scale=4.0, wet=0.0)
 SH_LACE = mat_px('shoe_lace', rough=0.8, bump=0.3, scale=8.0)
 SH_LINING = mat_px('shoe_lining', rough=0.85, bump=0.2, scale=4.0)
 def sneaker(mb, s):
-    """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground."""
+    """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground.
+    The leg box is 16 x 16 U (y -8..8, front +Y): shaft wraps it (y -9.6..9.6), vamp + toe run forward to y 19.5."""
     G = -0.75
     def B(x0, x1, y0, y1, h0, h1, m):
         xa, xb = sorted((s * x0 * U, s * x1 * U))
         mb.box((xa + xb) / 2, (y0 + y1) / 2 * U, G + (h0 + h1) / 2 * U, xb - xa, (y1 - y0) * U, (h1 - h0) * U, m)
-    B(-9.5, 9.5, -10.5, 14.5, 0.0, 1.2, SH_SOLE)          # outsole (gum tread)
-    B(-9.4, 9.4, -10.4, 14.4, 1.2, 3.6, SH_RUBBER)        # white midsole wall
-    B(-9.55, 9.55, -10.55, 14.55, 2.5, 2.9, SH_SOLE)      # thin dark pin stripe round the sole
-    B(-9.2, 9.2, 10.0, 14.2, 3.6, 5.6, SH_RUBBER)         # rubber toe cap
-    B(-8.0, 8.0, 10.5, 13.4, 5.6, 6.0, SH_RUBBER)         # toe-cap top step (rounded look)
-    B(-9.0, 9.0, 1.0, 12.4, 3.6, 6.6, SH_CANVAS)          # vamp (flat top at 6.6 U)
-    B(-9.0, 9.0, -9.6, 1.6, 3.6, 16.4, SH_CANVAS)         # quarters / shaft
+    B(-9.5, 9.5, -10.5, 19.5, 0.0, 1.2, SH_SOLE)          # outsole (gum tread)
+    B(-9.4, 9.4, -10.4, 19.4, 1.2, 3.6, SH_RUBBER)        # white midsole wall
+    B(-9.55, 9.55, -10.55, 19.55, 2.5, 2.9, SH_SOLE)      # thin dark pin stripe round the sole
+    B(-9.2, 9.2, 15.5, 19.2, 3.6, 5.6, SH_RUBBER)         # rubber toe cap
+    B(-8.0, 8.0, 16.0, 18.6, 5.6, 6.0, SH_RUBBER)         # toe-cap top step (rounded look)
+    B(-9.0, 9.0, 9.0, 17.4, 3.6, 6.6, SH_CANVAS)          # vamp (flat top at 6.6 U)
+    B(-9.0, 9.0, -9.6, 9.6, 3.6, 16.4, SH_CANVAS)         # quarters / shaft around the leg
     B(-9.25, 9.25, -10.35, -9.5, 3.6, 6.4, SH_RUBBER)     # heel counter strip
     B(-1.6, 1.6, -10.7, -9.5, 11.0, 17.2, SH_SOLE)        # heel pull tab
     for k in (-1, 1):                                     # eyelet facings either side of the tongue
-        B(k * 3.2, k * 8.6, 1.6, 2.3, 6.6, 16.2, SH_CANVAS)
-    B(-3.0, 3.0, 1.0, 2.0, 6.6, 18.6, SH_TONGUE)          # tongue, standing proud of the collar
-    B(-3.2, 3.2, 1.3, 2.05, 17.4, 18.8, SH_LINING)        # tongue top edge (cream)
+        B(k * 3.2, k * 8.6, 9.6, 10.3, 6.6, 16.2, SH_CANVAS)
+    B(-3.0, 3.0, 9.0, 10.0, 6.6, 18.6, SH_TONGUE)         # tongue, standing proud of the collar
+    B(-3.2, 3.2, 9.3, 10.05, 17.4, 18.8, SH_LINING)       # tongue top edge (cream)
     # padded collar ring (front open for the tongue) + cream lining edge
     B(-9.7, 9.7, -10.2, -8.3, 16.4, 18.0, SH_CANVAS)
     for k in (-1, 1):
-        B(k * 8.1, k * 9.7, -10.2, 1.8, 16.4, 18.0, SH_CANVAS)
-        B(k * 8.0, k * 8.4, -10.0, 1.6, 17.9, 18.3, SH_LINING)
+        B(k * 8.1, k * 9.7, -10.2, 9.8, 16.4, 18.0, SH_CANVAS)
+        B(k * 8.0, k * 8.4, -10.0, 9.6, 17.9, 18.3, SH_LINING)
     B(-8.4, 8.4, -10.0, -9.6, 17.9, 18.3, SH_LINING)
     # ankle patch (inner side): a plain stepped cream disc, no logo
-    xi = -9.0 - 0.15
-    for (dy, dh, w, hh) in ((0, 0, 3.0, 1.6), (0, 0, 1.8, 2.8)):
-        B(xi - 0.25, xi, -5.0 - w / 2, -5.0 + w / 2, 12.5 - hh / 2, 12.5 + hh / 2, SH_LINING)
+    xi = -9.0
+    for (w, hh) in ((3.0, 1.6), (1.8, 2.8)):
+        B(xi - 0.25, xi, -1.0 - w / 2, -1.0 + w / 2, 12.5 - hh / 2, 12.5 + hh / 2, SH_LINING)
     # eyelets (metal) + criss-cross flat laces on the front of the throat
     rows = (7.6, 9.6, 11.6, 13.6, 15.6)
     for h in rows:
-        for k in (-1, 1): B(k * 4.9, k * 6.3, 2.3, 2.7, h - 0.7, h + 0.7, IRON_M)
-        B(-5.6, 5.6, 2.55, 3.05, h - 0.35, h + 0.35, SH_LACE)
+        for k in (-1, 1): B(k * 4.9, k * 6.3, 10.3, 10.7, h - 0.7, h + 0.7, IRON_M)
+        if h == rows[0]: B(-5.6, 5.6, 10.55, 11.05, h - 0.35, h + 0.35, SH_LACE)   # straight bar only at the bottom
     for a, b in zip(rows[:-1], rows[1:]):
         L = math.hypot(11.2, b - a); ang = math.degrees(math.atan2(b - a, 11.2))
         for k in (-1, 1):
-            mb.rbox((0, 3.2 * U, G + (a + b) / 2 * U), (L * U, 0.5 * U, 0.6 * U), SH_LACE, rot=(0, k * ang, 0))
+            mb.rbox((0, (10.9 + 0.25 * (k + 1)) * U, G + (a + b) / 2 * U), (L * U, 0.4 * U, 0.55 * U), SH_LACE, rot=(0, k * ang, 0))
     # bow: two flat loops + tails on top
     for k in (-1, 1):
-        mb.rbox((s * 0 + k * 2.6 * U, 3.5 * U, G + 16.6 * U), (4.2 * U, 0.6 * U, 2.0 * U), SH_LACE, rot=(0, k * 22, 0))
-        mb.rbox((k * 1.6 * U, 3.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
-    B(-0.8, 0.8, 3.0, 3.9, 16.0, 17.2, SH_LACE)          # knot
+        mb.rbox((k * 2.2 * U, 11.6 * U, G + 16.8 * U), (3.2 * U, 0.5 * U, 1.4 * U), SH_LACE, rot=(0, k * 22, 0))
+        mb.rbox((k * 1.6 * U, 11.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
+    B(-0.8, 0.8, 11.0, 11.9, 16.0, 17.2, SH_LACE)        # knot
 
 def nova_extras(p):
     """3D hair volume over the atlas head: cap, back, side locks, two space buns with silver pins (EP3), belt flashlight
