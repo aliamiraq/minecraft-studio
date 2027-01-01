@@ -390,8 +390,7 @@ def animate_humanoid(p, tr):
 # ------------------------------------------------------------ character materials (from ep2/lookdev.py)
 # EP3 look: every surface bigger than one skin pixel is a 16x16 pixel tile (shared/pixtex.py); single-pixel face
 # features (eyes, brows, freckles, scream mouth) stay one-colour pixels, exactly as on a skin.
-SKIN_L = mat_px('skin_lily', rough=0.55, bump=0.05)
-SKIN_N = mat_px('skin_nova', rough=0.5, bump=0.05)
+# (skin lives in the 64x64 atlases: no separate skin tile materials, so the 'skin_<name>' atlas names stay unique)
 AUBURN = mat_px('hair_auburn', rough=0.5, bump=0.35)
 AUBURN_LT = mat_px('hair_auburn_lt', rough=0.5, bump=0.35)
 TEALBK = mat_px('hair_tealblack', rough=0.55, bump=0.3)
