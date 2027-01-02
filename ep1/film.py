@@ -320,13 +320,13 @@ class Cat:
         # tail sway, faster when scared; head: down & sad -> looks up at Steve (13.6) -> hopeful tilt
         pitch = Track([(0, -18), (13.5, -18), (13.9, 22, 'o'), (20.4, 18), (21.8, -18)])
         yaw = Track([(0, 0), (2.0, 25), (2.8, -10), (13.5, -10), (13.9, -28), (20.4, -28), (21.8, 0)])
-        roll = Track([(0, 0), (14.0, 0), (14.3, 12), (20, 12)])
+        roll = Track([(0, 0), (14.0, 0), (14.3, 12), (21.0, 12), (21.75, 0)])
         write_keys(self.head, 'rotation_euler', 0, fr, [math.radians(pitch(T(f))) for f in fr])
         write_keys(self.head, 'rotation_euler', 2, fr, [math.radians(yaw(T(f))) for f in fr])
         write_keys(self.head, 'rotation_euler', 1, fr, [math.radians(roll(T(f))) for f in fr])
-        sw = [math.radians(25 * math.sin(T(f) * (2.0 if T(f) < 13.6 else 5.5))) for f in fr]
+        sw = [math.radians(25 * math.sin(T(f) * (2.0 if T(f) < 13.6 else 5.5)) * (1 - smoother((T(f) - 21.0) / 0.75))) for f in fr]
         write_keys(self.tail, 'rotation_euler', 2, fr, sw)
-        write_keys(self.tail, 'rotation_euler', 0, fr, [math.radians(15 + (35 if T(f) > 13.6 else 0)) for f in fr])
+        write_keys(self.tail, 'rotation_euler', 0, fr, [math.radians(15 + (35 * (1 - smoother((T(f) - 21.0) / 0.75)) if T(f) > 13.6 else 0)) for f in fr])
     def head_pt(self):
         return Vector((self.loc[0], self.loc[1] - 0.3, 0.4))
 
@@ -351,7 +351,7 @@ def build_set(opts):
     leaf = PXM('oak_leaf', 'leaves', rough=0.65, bump=0.3, alpha=True)
     plank = PXM('oak_plank', 'oak_planks', rough=0.75, bump=0.35)
     cobble = PXM('cobble', 'cobblestone', rough=0.8, bump=0.6)
-    iron = metal(PXM('iron_bar', arr=PT.iron(17, 0.975), rough=0.35, bump=0.25, spec=0.6, scale=6.0), 0.75)   # few rust flecks (read as blood at ECU)
+    iron = metal(PXM('iron_bar', arr=PT.iron(17, 1.01), rough=0.35, bump=0.25, spec=0.6, scale=6.0), 0.75)   # few rust flecks (read as blood at ECU)
     wool = PXM('red_wool', 'wool_red', rough=0.95, bump=0.3, scale=2.0)
     glass = PXM('window_warm', 'glow_window', rough=0.5, bump=0.0, emit=5.0)
     lantern = PXM('lantern', 'lantern', rough=0.5, bump=0.0, scale=4.0, emit=8.0)
