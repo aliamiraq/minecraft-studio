@@ -577,8 +577,11 @@ def build_cameras(C, scene):
             q = eval_path(tpath, u, t, C)
             d = (q - p).length
             k = max(1.0, d * 0.25)
-            q2 = q + Vector((noise1(t, i * 7 + 1, (1.1, 2.7, 7.3)), noise1(t, i * 7 + 2, (1.3, 3.1, 6.7)),
-                             0.7 * noise1(t, i * 7 + 3, (0.9, 2.3, 8.1)))) * shake * k
+            # LOOP shot: drive its handheld shake with the HOOK's noise, time-shifted by the film length, so the last frame
+            # is exactly the frame before frame 1 (no aim jump at the loop seam)
+            ni, nt = (0, t - DURATION) if i == len(SHOTS) - 1 else (i, t)
+            q2 = q + Vector((noise1(nt, ni * 7 + 1, (1.1, 2.7, 7.3)), noise1(nt, ni * 7 + 2, (1.3, 3.1, 6.7)),
+                             0.7 * noise1(nt, ni * 7 + 3, (0.9, 2.3, 8.1)))) * shake * k
             # stomps & drop kick the camera
             kick = 0.0
             for st in STEP_TIMES + [DROP]:
@@ -617,9 +620,10 @@ def setup_world(scene):
     moon.rotation_euler = (math.radians(50), 0, math.radians(165))
     moon.data.angle = math.radians(2)
     # after the drop the world turns hotter: warm rim from the nether aura direction + red sky tint
-    fr = [1, F(DROP) - 1, F(DROP), NFRAMES]
+    # LOOP shot (hard cut at 20.2 s) goes back to the cool pre-drop sky so the last frame matches frame 1
+    fr = [1, F(DROP) - 1, F(DROP), F(20.2) - 1, F(20.2), NFRAMES]
     for i, (a, b) in enumerate(zip((0.03, 0.045, 0.095), (0.07, 0.025, 0.03))):
-        write_keys(w.node_tree, 'nodes["Background"].inputs[0].default_value', i, fr, [a, a, b, b], 'CONSTANT')
+        write_keys(w.node_tree, 'nodes["Background"].inputs[0].default_value', i, fr, [a, a, b, b, a, a], 'CONSTANT')
     w.mist_settings.falloff = 'QUADRATIC'; w.mist_settings.start = 10; w.mist_settings.depth = 70
 
 def setup_compositor(scene):
