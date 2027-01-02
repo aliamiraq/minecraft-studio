@@ -1,0 +1,26 @@
+name: render queue dispatcher (account cap 8 render jobs)
+# Pops items from queue.txt on branch render-queue and dispatches them while running+queued render jobs < 8.
+# Triggered at the end of every ep12.yml / ep3.yml run and every 15 min. Serialized: one dispatcher at a time.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: render-dispatch
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Dispatch queued render jobs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CAP: '8'
+        run: python3 scripts/render_dispatch.py

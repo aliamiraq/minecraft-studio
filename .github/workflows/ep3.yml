@@ -27,8 +27,10 @@ on:
         default: '0'
 permissions:
   contents: write
+  actions: write
 concurrency:
-  group: ep3-${{ github.event.inputs.mode }}-${{ github.event.inputs.camera }}
+  # per run: several single-job frame-list runs from the render queue must run side by side (the queue enforces the cap)
+  group: ep3-${{ github.event.inputs.mode }}-${{ github.event.inputs.camera }}-${{ github.run_id }}
   cancel-in-progress: false
 env:
   BLENDER: blender-4.2.5-linux-x64
@@ -111,7 +113,7 @@ jobs:
           M=${{ github.event.inputs.mode }}; C=${{ github.event.inputs.camera }}; D=renders/ep3; mkdir -p $D
           if [ -n "${{ github.event.inputs.frames }}" ]; then
             # QA stills are committed; big frame batches (re-render patches) stay in the part-* artifacts only
-            if [ $(ls parts/f_*.png | wc -l) -le 16 ]; then mkdir -p $D/test && cp parts/f_*.png $D/test/; fi
+            if [ $(ls parts/f_*.png | wc -l) -le 6 ]; then mkdir -p $D/test && cp parts/f_*.png $D/test/; fi
           elif [ "$M" = "lookdev" ]; then
             ffmpeg -y -loglevel error -framerate 1 -pattern_type glob -i 'parts/f_*.png' -vf "scale=540:960,tile=6x1:padding=6:color=black" -frames:v 1 $D/grinner_v8_sheet.jpg
             cp $D/grinner_v8_sheet.jpg ep3/grinner_v8_sheet.jpg
@@ -142,3 +144,12 @@ jobs:
           git add renders ep3/grinner_v8_sheet.jpg 2>/dev/null || git add renders
           git commit -m "EP3 ${{ github.event.inputs.mode }} ${{ github.event.inputs.camera }} [skip ci]" || exit 0
           for i in 1 2 3 4 5; do git pull --rebase -X theirs origin ${GITHUB_REF_NAME} && git push && break; sleep 5; done
+  kick-queue:
+    needs: [render, combine]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the render queue dispatcher (fills freed slots, cap 8 render jobs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run render-dispatch.yml -R ${GITHUB_REPOSITORY} --ref main || true

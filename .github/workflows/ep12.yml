@@ -137,3 +137,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh workflow run ep12.yml --ref ${GITHUB_REF_NAME} -f film=${{ github.event.inputs.next }} -f mode=full -f shards=${{ github.event.inputs.next_shards }} -f par=${{ github.event.inputs.par }} -f exposure=0
+  kick-queue:
+    needs: [render, combine]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the render queue dispatcher (fills freed slots, cap 8 render jobs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run render-dispatch.yml -R ${GITHUB_REPOSITORY} --ref main || true
