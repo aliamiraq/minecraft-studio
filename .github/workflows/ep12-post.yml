@@ -1,0 +1,44 @@
+name: EP1+EP2 rebuild - join shards from several runs + post
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: 'ep1 | ep2r'
+        default: 'ep2r'
+      runs:
+        description: 'comma list of ep12.yml run ids whose part-* artifacts together cover every shard'
+        default: ''
+permissions:
+  contents: write
+  actions: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download parts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p parts
+          for r in $(echo "${{ github.event.inputs.runs }}" | tr ',' ' '); do
+            gh run download $r -R ${GITHUB_REPOSITORY} -p 'part-*' -D dl_$r
+            find dl_$r -name 'seg_*.mp4' -exec mv {} parts/ \;
+          done
+          ls parts
+      - name: Build output
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
+          mkdir -p out
+          if [ "${{ github.event.inputs.film }}" = "ep1" ]; then NAME=wrong_cat_v2; else NAME=he_let_it_in_v6; fi
+          bash ${{ github.event.inputs.film }}/post.sh parts out/$NAME.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.film }}-video
+          path: out/
+          retention-days: 14
+      - name: Publish video to a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          timeout 900 gh release create "${{ github.event.inputs.film }}-v2look-post-${{ github.run_id }}" out/*.mp4 --target ${GITHUB_REF_NAME} --title "${{ github.event.inputs.film }} rebuilt with the EP3 look (joined, run ${{ github.run_id }})" --notes "Joined from ep12.yml runs ${{ github.event.inputs.runs }}" --prerelease || true

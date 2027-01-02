@@ -1,4 +1,5 @@
 name: EP1+EP2 rebuild with the EP3 look (Blender render)
+run-name: ep12 ${{ github.event.inputs.film }} ${{ github.event.inputs.mode }} range=${{ github.event.inputs.shard_range }} of ${{ github.event.inputs.shards }} frames=${{ github.event.inputs.frames }}
 on:
   workflow_dispatch:
     inputs:
@@ -26,12 +27,12 @@ on:
       next_shards:
         description: 'shards for the chained run'
         default: '24'
+      shard_range:
+        description: 'render only shards a-b (0-based, inclusive) of the N-shard plan; the rest run in another dispatch, then ep12-post.yml joins them. empty = all'
+        default: ''
 permissions:
   contents: write
   actions: write
-concurrency:
-  group: ep12-${{ github.event.inputs.film }}-${{ github.event.inputs.mode }}
-  cancel-in-progress: false
 env:
   BLENDER: blender-4.2.5-linux-x64
 jobs:
@@ -43,7 +44,9 @@ jobs:
       - id: m
         run: |
           SH="${{ github.event.inputs.shards }}"; [ "$SH" -gt 40 ] && SH=40; [ "$SH" -lt 1 ] && SH=1
-          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($SH))))")" >> $GITHUB_OUTPUT
+          RG="${{ github.event.inputs.shard_range }}"; A=0; B=$((SH-1))
+          if [ -n "$RG" ]; then A=${RG%-*}; B=${RG#*-}; fi
+          echo "matrix=$(python3 -c "import json;print(json.dumps(list(range($A, min($B, $SH - 1) + 1))))")" >> $GITHUB_OUTPUT
   render:
     needs: plan
     runs-on: ubuntu-latest
@@ -79,7 +82,7 @@ jobs:
         run: |
           set -o pipefail
           ~/blender/${BLENDER}/blender -b --factory-startup -noaudio --python-exit-code 1 -P ${{ github.event.inputs.film }}/film.py -- \
-            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --out out \
+            --mode ${{ github.event.inputs.mode }} --shard ${{ matrix.shard }} --shards ${{ github.event.inputs.shards }} --out out \
             --frames '${{ github.event.inputs.frames }}' --exposure '${{ github.event.inputs.exposure }}' 2>&1 | grep -vE "^(Fra:|Sav|Time:)" | tail -n 400
           ls out | wc -l
       - name: Encode segment
@@ -103,12 +106,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: github.event.inputs.shard_range == ''
         with:
           pattern: part-*
           path: parts
           merge-multiple: true
       - name: Build output
-        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == '' && github.event.inputs.shard_range == ''
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core bc > /dev/null
           ls parts
@@ -116,13 +120,13 @@ jobs:
           if [ "${{ github.event.inputs.film }}" = "ep1" ]; then NAME=wrong_cat_v2; else NAME=he_let_it_in_v6; fi
           bash ${{ github.event.inputs.film }}/post.sh parts out/$NAME.mp4
       - uses: actions/upload-artifact@v4
-        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == '' && github.event.inputs.shard_range == ''
         with:
           name: ${{ github.event.inputs.film }}-video
           path: out/
           retention-days: 14
       - name: Publish video to a release
-        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == ''
+        if: github.event.inputs.mode == 'full' && github.event.inputs.frames == '' && github.event.inputs.shard_range == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
