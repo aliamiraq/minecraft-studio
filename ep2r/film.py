@@ -451,6 +451,7 @@ SH_RUBBER = mat_px('shoe_rubber', rough=0.5, bump=0.25, scale=4.0, wet=0.0, spec
 SH_SOLE = mat_px('shoe_outsole', rough=0.55, bump=0.5, scale=4.0, wet=0.0)
 SH_LACE = mat_px('shoe_lace', rough=0.8, bump=0.3, scale=8.0)
 SH_LINING = mat_px('shoe_lining', rough=0.85, bump=0.2, scale=4.0)
+SH_PANTS = mat_px('pants_cargo', rough=0.85, bump=0.35, scale=4.0, wet=0.0)
 def sneaker(mb, s):
     """one high-top in leg-local space; s = +1 right foot (outer side +X), -1 left. Units: U = 1/64 m, h from the ground.
     The leg box is 16 x 16 U (y -8..8, front +Y): shaft wraps it (y -9.6..9.6), vamp + toe run forward to y 19.5."""
@@ -495,6 +496,14 @@ def sneaker(mb, s):
         mb.rbox((k * 2.2 * U, 11.6 * U, G + 16.8 * U), (3.2 * U, 0.5 * U, 1.4 * U), SH_LACE, rot=(0, k * 22, 0))
         mb.rbox((k * 1.6 * U, 11.3 * U, G + 14.2 * U), (0.7 * U, 0.5 * U, 3.6 * U), SH_LACE, rot=(0, -k * 12, 0))
     B(-0.8, 0.8, 11.0, 11.9, 16.0, 17.2, SH_LACE)        # knot
+    # lower pant leg at the same pixel density (the atlas leg is 4 px wide = a flat dark slab this close): a sleeve over
+    # the leg box up to the hip, a rolled cuff resting on the collar, a cargo pocket + flap on the outer side
+    B(-8.25, 8.25, -8.25, 8.25, 18.0, 47.5, SH_PANTS)
+    B(-8.9, 8.9, -8.9, 8.9, 18.3, 21.0, SH_PANTS)       # rolled cuff
+    B(-8.6, 8.6, -8.6, 8.6, 21.0, 21.5, SH_PANTS)       # cuff edge step
+    B(8.25, 9.0, -4.5, 4.5, 26.0, 35.0, SH_PANTS)       # cargo pocket (outer side)
+    B(8.25, 9.35, -4.9, 4.9, 34.5, 36.5, SH_PANTS)      # pocket flap
+    B(9.0, 9.45, -0.6, 0.6, 34.9, 35.7, IRON_M)         # snap button
 
 def nova_extras(p):
     """3D hair volume over the atlas head: cap, back, side locks, two space buns with silver pins (EP3), belt flashlight
@@ -534,7 +543,7 @@ _principled(HANDLE_M).inputs['Metallic'].default_value = 0.6
 GLASS = flat('glass', (0.55, 0.7, 0.9), 0.0, alpha=0.025, spec=0.15)
 WAX = mat_px('wax', rough=0.45, bump=0.15, scale=6.0)
 FLAME = flat('flame', (1.0, 0.62, 0.22), 0.5, emit=60)
-BOOKC = mat_px('leather', rough=0.6, bump=0.25, scale=3.0); PAGE = mat_px('paper', rough=0.8, bump=0.05, scale=3.0)
+BOOKC = mat_px('leather', rough=0.6, bump=0.25, scale=3.0); PAGE = mat_px('paper', rough=0.8, bump=0.05, scale=6.0)
 RUG = mat_px('rug', rough=0.95, bump=0.2)
 BEDFRAME = mat_px('bedframe', arr=PT.dark_planks(9), rough=0.8, bump=0.35)
 BLANKET = mat_px('blanket', rough=0.95, bump=0.2, scale=1.5)
@@ -727,7 +736,10 @@ class Cat:
         white = mat_px('cat_white', rough=0.85, bump=0.1, scale=2.0)
         self.eye = eye = mat_px('cat_eye', rough=0.3, bump=0.0, scale=6.0, emit=2.2)
         pupil = flat('cat_pupil', (0.0, 0.0, 0.0), 1.0, spec=0.0)
-        nose = mat_px('cat_nose', rough=0.5, bump=0.05, scale=6.0)
+        nose = mat_px('cat_nose', rough=0.5, bump=0.05, scale=8.0)
+        # head at twice the body's pixel density (04e is an ECU), muzzle / nose at 8 so no patch reads as a flat slab
+        fur_h = mat_px('cat_fur_head', 'cat_fur', rough=0.85, bump=0.2, scale=4.0)
+        white_m = mat_px('cat_white_muzzle', 'cat_white', rough=0.85, bump=0.1, scale=8.0)
         root = empty('cat_root', PARK)
         b = MB()
         b.box(0, -0.05, 0.24, 0.26, 0.5, 0.22, fur)
@@ -746,14 +758,14 @@ class Cat:
         pw2 = MB(); pw2.box(0, 0, -0.07, 0.08, 0.08, 0.14, fur); pw2.box(0, 0.005, -0.13, 0.084, 0.084, 0.03, white); pw2.build('cat_paw2mesh', self.paw2)
         head = empty('cat_head', (0, 0.24, 0.32), root)
         h = MB()
-        h.box(0, 0.06, 0.06, 0.26, 0.2, 0.2, fur)
-        h.box(-0.08, 0.04, 0.19, 0.06, 0.06, 0.07, fur); h.box(0.08, 0.04, 0.19, 0.06, 0.06, 0.07, fur)
+        h.box(0, 0.06, 0.06, 0.26, 0.2, 0.2, fur_h)
+        h.box(-0.08, 0.04, 0.19, 0.06, 0.06, 0.07, fur_h); h.box(0.08, 0.04, 0.19, 0.06, 0.06, 0.07, fur_h)
         h.box(-0.08, 0.071, 0.19, 0.03, 0.004, 0.04, nose)   # inner ears
         h.box(0.08, 0.071, 0.19, 0.03, 0.004, 0.04, nose)
         h.box(-0.065, 0.162, 0.08, 0.05, 0.01, 0.045, eye); h.box(0.065, 0.162, 0.08, 0.05, 0.01, 0.045, eye)
         h.box(-0.065, 0.168, 0.08, 0.018, 0.01, 0.045, pupil); h.box(0.065, 0.168, 0.08, 0.018, 0.01, 0.045, pupil)
         h.box(0, 0.166, 0.03, 0.04, 0.01, 0.025, nose)
-        h.box(0, 0.165, 0.0, 0.11, 0.01, 0.04, white)
+        h.box(0, 0.165, 0.0, 0.11, 0.01, 0.04, white_m)
         h.build('cat_headmesh', head)
         tg = MB(); tg.box(0, 0.175, -0.012, 0.04, 0.04, 0.012, flat('cat_tongue', srgb('#e0607a'), 0.35)); self.tongue = tg.build('cat_tongue', head)
         rs = MB(); rm = flat('cat_red', (1.0, 0.06, 0.03), 0.3, emit=25.0)
@@ -1799,10 +1811,8 @@ def setup_render():
         try: vs.look = lk; break
         except Exception: pass
     # per-shot exposure (night interior is lifted, morning held back)
-    EXPO = {'01_hook': 1.1, '02_cabin': 0.75, '02b_catwatch': 0.8, '03_window': 0.4, '04_nova_push': 0.45, '04b_lily_window': 0.6,
-            '04c_cat_look': 0.7, '04d_grin_glass': 0.5, '04e_cat_eye': 0.4, '05a_candle': -1.4, '05b_cat_lever': 0.8, '06_drop': 0.25,
-            '07a_lily_scream': 0.6, '07b_grin_cu': 1.0, '07c_dutch': 1.1, '08a_hide': 1.0, '08p1_peer': 1.0, '08p2_ots': 1.0, '08a2_side': 1.0,
-            '08b_legs': 0.7, '09_morning': 0.8, '10_roof_cat': 0.1, '11_loop': 0.0}
+    # QA r1 (2027-01-02): v6 stills were 1.5-4 stops hot -> measured per-shot deltas applied
+    EXPO = {'01_hook': 1.49, '02_cabin': -2.29, '02b_catwatch': -0.65, '03_window': -1.55, '04_nova_push': -1.64, '04b_lily_window': -1.76, '04c_cat_look': -1.29, '04d_grin_glass': -0.34, '04e_cat_eye': -1.43, '05a_candle': -3.3, '05b_cat_lever': -1.45, '06_drop': -2.99, '07a_lily_scream': -2.04, '07b_grin_cu': -1.28, '07c_dutch': -2.76, '08a_hide': -1.41, '08p1_peer': -1.76, '08p2_ots': -0.46, '08a2_side': -1.51, '08b_legs': -2.56, '09_morning': -1.54, '10_roof_cat': -1.32, '11_loop': -1.15}
     def ex(tau):   # real clock
         cur = shot_at_tau(tau)
         e = EXPO.get(cur['n'], 1.0) + opts.exposure
